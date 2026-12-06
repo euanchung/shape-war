@@ -1238,11 +1238,13 @@ function counterGo(side){const o=B.side[1-side];if(!o.length)return true;
   const oa=o.filter(u=>u.alive).length,ma=B.side[side].filter(u=>u.alive).length;
   return (oa<=o.length*0.2&&ma>=oa*3)||(bclock()>=TIME_LIMIT-40&&ma>oa)}   // 적이 크게 줄고 우리가 확실히 많을 때만
 function updSquads(dt){
-  const wiped=[0,1].map(sd=>!B.side[sd].some(u=>u.alive));
+  // 상대가 전멸했거나 거의 다 쓰러졌으면(처음의 3% 이하 · 우리가 10배 이상) 대기 분대도 마무리하러 나감
+  const al=[0,1].map(sd=>{let n=0;for(const u of B.side[sd])if(u.alive)n++;return n});
+  const wiped=[0,1].map(sd=>al[sd]===0||(al[sd]<=Math.max(3,B.side[sd].length*0.03)&&al[1-sd]>=al[sd]*10));
   for(const s of B.squads){
     const al=s.units.filter(u=>u.alive);if(!al.length)continue;
     if(s.side===1&&s.after==='hold'&&B.time>25)s.after='charge';
-    if(s.after==='hold'&&wiped[1-s.side])s.after='charge';   // 지킬 상대가 없으면 대기하던 분대도 왕관으로
+    if(s.after==='hold'&&wiped[1-s.side])s.after='charge';   // 지킬 상대가 (거의) 없으면 대기하던 분대도 마무리 돌격
     if(s.after==='counter'&&counterGo(s.side))s.after='charge';   // 반격 명령: 지키다가 때가 되면 돌격
     let ms=Infinity;for(const u of al)if(u.type!=='ninja')ms=Math.min(ms,u.d.speed);s.march=ms===Infinity?4:ms;
     if(!s.cur&&s.flags.length){let cx=0,cy=0;al.forEach(u=>{cx+=u.x;cy+=u.y});cx/=al.length;cy/=al.length;
