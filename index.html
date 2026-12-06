@@ -60,6 +60,9 @@ button.on{background:#3b7ddd;border-color:#3b7ddd}
 .trow{display:flex;align-items:center;gap:6px;margin:4px 0}
 .trow .n{width:56px}
 .trow .c{width:28px;text-align:center;font-weight:700}
+.trow input.c{width:42px;padding:3px 2px;background:#0f141b;border:1px solid #33404f;color:inherit;border-radius:5px;font:inherit;font-weight:700;-moz-appearance:textfield}
+.trow input.c::-webkit-inner-spin-button,.trow input.c::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.trow button{white-space:nowrap}
 .trow .p{color:#8a97a8;font-size:12px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{display:inline-flex;align-items:center;gap:3px;background:#212a35;border-radius:6px;padding:2px 6px 2px 2px;font-size:13px}
@@ -1775,7 +1778,7 @@ function panelSquads(){
     h+=`<div class="box"><b>분대 ${selSquad+1} 편성</b>`;
     const owned=ORDER.filter(t=>S.army[t]>0);
     if(!owned.length)h+=`<div class="muted">보유한 병사가 없습니다. ① 모집에서 구매하세요.</div>`;
-    for(const t of owned)h+=`<div class="trow">${iconSVG(t,BLUE,20)}<span class="n">${TYPES[t].name}</span><button data-act="rem" data-t="${t}" data-n="5">−5</button><button data-act="rem" data-t="${t}" data-n="1">−</button><span class="c">${q.comp[t]}</span><button data-act="add" data-t="${t}" data-n="1">+</button><button data-act="add" data-t="${t}" data-n="999">전부</button><span class="p">남음 ${pool[t]}</span></div>`;
+    for(const t of owned)h+=`<div class="trow">${iconSVG(t,BLUE,20)}<span class="n">${TYPES[t].name}</span><button data-act="rem" data-t="${t}" data-n="5">−5</button><button data-act="rem" data-t="${t}" data-n="1">−</button><input class="c" type="number" inputmode="numeric" min="0" max="${q.comp[t]+pool[t]}" value="${q.comp[t]}" data-act="setc" data-t="${t}" title="숫자를 직접 입력해도 돼요 (최대 ${q.comp[t]+pool[t]})"><button data-act="add" data-t="${t}" data-n="1">+</button><button data-act="add" data-t="${t}" data-n="999">전부</button><span class="p">남음 ${pool[t]}</span></div>`;
     if(fm.n){h+=`<label class="lb">대형 — <span id="colsLbl">가로 ${fm.c} × 세로 ${fm.r}</span></label><input type="range" min="1" max="${fm.n}" value="${clamp(q.cols,1,fm.n)}" data-act="cols">
       <div class="row"><button data-act="preset" data-v="line" title="옆으로 길게 늘어선 방어선">▮ 전열형</button><button data-act="preset" data-v="square" title="정사각형 덩어리">■ 방진형</button><button data-act="preset" data-v="column" title="앞뒤로 긴 돌파 대형">▬ 종대형</button><span style="flex:1"></span><button data-act="unplace">배치 해제</button></div>
       ${fm.n>1?`<div class="row"><button data-act="split" title="병종마다 절반씩 떼어 새 분대를 만들고 바로 옆에 배치합니다 (명령·깃발도 그대로)">✂ 반으로 나누기</button></div>`:''}`}
@@ -1911,6 +1914,8 @@ $('#panel').addEventListener('input',e=>{const el=e.target;
 $('#panel').addEventListener('change',e=>{const el=e.target,q=S.squads[selSquad];
   if(el.dataset.act==='autojoin'){touched=true;S.autoJoin=el.checked;save();renderPanel();return}
   if(!q)return;
+  if(el.dataset.act==='setc'){touched=true;const t=el.dataset.t,mx=q.comp[t]+poolCounts()[t],v=clamp(Math.round(+el.value||0),0,mx),was=sumc(q.comp);
+    q.comp[t]=v;if(!was&&v)q.cols=autoCols(sumc(q.comp));afterFormChange(q);save();renderPanel();return}
   if(el.dataset.act==='prio')q.priority=el.value;else if(el.dataset.act==='after')q.after=el.value;else{if(el.dataset.act==='cols'||el.dataset.act==='ccols')renderPanel();return}save();renderPanel()});
 $('#steps').addEventListener('click',e=>{const b=e.target.closest('[data-step]');if(b&&!(S.step===4&&B))goTo(+b.dataset.step)});
 $('#resetBtn').onclick=async()=>{if(await ask('처음부터 새 게임을 시작할까요?<br>지금까지의 진행 상황이 사라집니다.','새 게임 시작')){touched=true;PV=null;newGame();B=null;drag=null;$('#modal').classList.add('hidden');ensureStage();renderPanel()}};
