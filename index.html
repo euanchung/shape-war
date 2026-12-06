@@ -79,6 +79,8 @@ label.lb{display:block;font-size:12.5px;color:#aab6c6;margin:8px 0 3px}
 .dmsg{font-size:14.5px;line-height:1.6;margin:0 0 14px;color:#cdd6e2}
 #dlg textarea{width:100%;height:110px;margin:8px 0;background:#141920;color:#cfe0ff;border:1px solid #3a4656;border-radius:8px;padding:8px;font:12px/1.4 ui-monospace,Consolas,monospace;resize:vertical}
 header{flex-wrap:wrap;row-gap:6px}
+#moneyLbl{display:inline-block;min-width:2.6ch;text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:1500px){header .hl{display:none}header{gap:7px}}   /* 화면이 좁으면 버튼 글자를 숨겨 머리줄이 두 줄로 접히지 않게 */
 @media (max-width:820px){
   main{flex-direction:column}
   aside{width:auto;max-height:44vh;border-right:none;border-bottom:1px solid #2c3542}
@@ -173,8 +175,8 @@ header{flex-wrap:wrap;row-gap:6px}
     <div class="stat" id="stageStat">스테이지 <b>1</b></div>
     <div class="stat">💰 <b id="moneyLbl">0</b>원</div>
     <span id="saveLbl" class="savelbl"></span>
-    <button id="exportBtn" title="지금 진도를 파일로 내려받아 보관합니다">💾 저장</button>
-    <button id="importBtn" title="저장 파일을 골라 진도를 불러옵니다">📂 열기</button><input type="file" id="importFile" accept=".json,application/json" hidden>
+    <button id="exportBtn" title="지금 진도를 파일로 내려받아 보관합니다">💾<span class="hl"> 저장</span></button>
+    <button id="importBtn" title="저장 파일을 골라 진도를 불러옵니다">📂<span class="hl"> 열기</span></button><input type="file" id="importFile" accept=".json,application/json" hidden>
     <button id="helpBtn" title="설명서">❓</button>
     <button id="sndBtn" title="효과음 켜기/끄기">🔊</button>
     <button id="resetBtn">새 게임</button>
@@ -321,10 +323,10 @@ function applySave(d){
 let localStamp=0,touched=false;   // 이 브라우저에서 불러온 진도의 저장 시각 / 이번 방문에 조작했는지
 function load(){checkStorage();try{const d=storageOK&&JSON.parse(localStorage.getItem(SAVE_KEY));if(d&&applySave(d)){localStamp=d.savedAt||0;return}}catch(e){}newGame()}
 function updateSaveLbl(){const el=$('#saveLbl');if(!el)return;
-  if(CLOUD.ref&&CLOUD.ok){el.textContent='☁ 계정에 자동 저장';el.className='savelbl';el.title=AUTH.id?'진도가 내 게임 아이디('+AUTH.id+')에 자동으로 저장됩니다. 다른 기기에서 같은 아이디로 로그인하면 이어서 할 수 있어요.':'진도가 내 Claude 계정에 자동으로 저장됩니다. 다른 기기에서 이 페이지를 열어도 이어서 할 수 있어요.'}
-  else if(AUTH.id){el.textContent='⚠ 서버 저장 안 됨';el.className='savelbl bad';el.title='서버에 진도를 저장하지 못하고 있어요. 이 브라우저에는 저장되고, 서버 저장은 계속 다시 시도해요.'}
-  else if(storageOK){el.textContent='✓ 이 브라우저에 자동 저장';el.className='savelbl';el.title='진도가 이 브라우저에 자동으로 저장됩니다. 같은 브라우저로 다시 열면 이어서 할 수 있어요. 다른 기기로 옮기려면 💾 저장 파일을 쓰세요.'}
-  else{el.textContent='⚠ 자동 저장 안 됨';el.className='savelbl bad';el.title='이 창에서는 진도를 자동 저장할 수 없습니다. 💾 저장 파일로 진도를 내려받아 두었다가 📂 불러오기로 이어서 하세요.'}}
+  if(CLOUD.ref&&CLOUD.ok){el.innerHTML='☁<span class="hl"> 계정에 자동 저장</span>';el.className='savelbl';el.title=AUTH.id?'진도가 내 게임 아이디('+AUTH.id+')에 자동으로 저장됩니다. 다른 기기에서 같은 아이디로 로그인하면 이어서 할 수 있어요.':'진도가 내 Claude 계정에 자동으로 저장됩니다. 다른 기기에서 이 페이지를 열어도 이어서 할 수 있어요.'}
+  else if(AUTH.id){el.innerHTML='⚠<span class="hl"> 서버 저장 안 됨</span>';el.className='savelbl bad';el.title='서버에 진도를 저장하지 못하고 있어요. 이 브라우저에는 저장되고, 서버 저장은 계속 다시 시도해요.'}
+  else if(storageOK){el.innerHTML='✓<span class="hl"> 이 브라우저에 자동 저장</span>';el.className='savelbl';el.title='진도가 이 브라우저에 자동으로 저장됩니다. 같은 브라우저로 다시 열면 이어서 할 수 있어요. 다른 기기로 옮기려면 💾 저장 파일을 쓰세요.'}
+  else{el.innerHTML='⚠<span class="hl"> 자동 저장 안 됨</span>';el.className='savelbl bad';el.title='이 창에서는 진도를 자동 저장할 수 없습니다. 💾 저장 파일로 진도를 내려받아 두었다가 📂 불러오기로 이어서 하세요.'}}
 // ---- 페이지 안 대화상자 (공유 페이지에서는 브라우저 confirm 창이 막혀 있어서 직접 만듦) ----
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function dialog(html,onClick,cls=''){const d=$('#dlg'),m=d.querySelector('.mbox');m.className='mbox '+cls;m.innerHTML=html;d.classList.remove('hidden');
@@ -990,6 +992,7 @@ function planSquads(list,side,opp){
 }
 
 // ================= 전투 시뮬레이션 =================
+function lastSpeed(){let v=1;try{v=+localStorage.getItem(KEY+'.spd')||1}catch(e){}return [1,2,4,8].includes(v)?v:1}
 function startBattle(){
   const active=S.squads.map((s,i)=>({s,i})).filter(o=>o.s.placed&&sumc(o.s.comp)>0);
   if(!active.length){toast('출전할 분대가 없습니다');return}
@@ -997,7 +1000,7 @@ function startBattle(){
   const act2=S.squads.map((s,i)=>({s,i})).filter(o=>o.s.placed&&sumc(o.s.comp)>0);
   if(PV){PV.mySnap=armySnap();const free=F.enemySquads.filter(q=>!q.flags.length&&(q.priority||'none')==='none');if(free.length)planSquads(free,1,act2.map(o=>o.s))}
   else planEnemy(act2.map(o=>o.s));
-  B={units:[],proj:[],fx:[],time:0,speed:B?B.speed:1,paused:false,squads:[],over:false,side:[[],[]],uid:0,alive:[1,1]};
+  B={units:[],proj:[],fx:[],time:0,speed:B?B.speed:lastSpeed(),paused:false,squads:[],over:false,side:[[],[]],uid:0,alive:[1,1]};
   const mk=(sq,side,label)=>{
     const fm=formation(sq.comp,sq.cols,side?-1:1);
     const bs={side,label,flags:sq.flags.map(f=>({x:f.x,y:f.y})),cur:null,after:sq.after||'charge',priority:sq.priority||'none',units:[],stuck:0,best:1e9,march:1,src:sq};
@@ -1808,7 +1811,7 @@ function act(a,ds){
     case 'range':showRange=!showRange;break;
     case 'attack':startBattle();return;
     case 'pvpquit':ask('PvP를 그만두고 나갈까요?<br>(전투 전이라 기록은 남지 않아요)','나가기').then(ok=>{if(ok)endPvp()});return;
-    case 'spd':if(B)B.speed=+ds.v;break;
+    case 'spd':if(B)B.speed=+ds.v;try{localStorage.setItem(KEY+'.spd',ds.v)}catch(e){}break;   // 고른 속도를 다음 전투에도
     case 'pause':if(B)B.paused=!B.paused;break;
     case 'surrender':if(B&&!B.over){B.over=true;showResult(false,'surrender')}return;
     default:return;
