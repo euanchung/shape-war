@@ -792,7 +792,7 @@ const V={zoom:1,wx:null,wy:null};   // 확대 배율, 화면 중앙에 오는 �
 function layout(){
   const w=$('#fieldWrap'),W=w.clientWidth,H=w.clientHeight,d=window.devicePixelRatio||1;
   cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';Object.assign(L,{W,H,dpr:d});
-  if(F){L.fit=Math.min((W-20)/F.cols,(H-20)/F.rows);applyView()}
+  if(F){L.fit=Math.max(1,Math.min((W-20)/F.cols,(H-20)/F.rows));applyView()}   // 화면이 아주 작거나 숨겨져 있어도 칸 크기는 양수로
 }
 function applyView(){
   if(!F||!L.fit)return;
@@ -1950,7 +1950,8 @@ let last=performance.now(),acc=0;
 function frame(now){
   const dt=Math.min(0.1,(now-last)/1000);last=now;
   if(S.step===4&&B&&!B.over&&!B.paused){acc+=dt*B.speed*TIME_SCALE;const h=1/30;let n=0;while(acc>=h&&n<24&&!B.over){stepSim(h);acc-=h;n++}if(n>=24)acc=0}
-  draw();requestAnimationFrame(frame);
+  requestAnimationFrame(frame);   // 먼저 다음 프레임을 예약해 두어, 그리기 오류가 나도 화면이 멈추지 않게
+  draw();
 }
 setInterval(()=>{if(S.step===4&&B){const el=$('#bstats');if(el)el.innerHTML=battleStats()}},250);
 // ================= 첫 화면 =================
