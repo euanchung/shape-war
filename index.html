@@ -966,7 +966,15 @@ function drawBattle(){
 
 // ================= 적 작전 AI =================
 function dominant(c){let b='inf',v=-1;for(const t of ORDER)if(c[t]>v){v=c[t];b=t}return b}
-function fpoint(x,y){x=clamp(x,1,F.cols-1);y=clamp(y,1,F.rows-1);const i=idxOf(x,y);if(passI(i,false))return{x,y};const j=nearestPassI(i,false);return j<0?{x,y}:{x:j%F.cols+.5,y:Math.floor(j/F.cols)+.5}}
+function fpoint(x,y){x=clamp(x,1,F.cols-1);y=clamp(y,1,F.rows-1);const i=idxOf(x,y);
+  // 깃발은 주변이 트인 칸에 (호수 안·좁은 물길에 꽂히면 큰 병사가 끼임)
+  const m=wideMap();if(m[i])return{x,y};
+  const {cols,rows}=F,x0=i%cols,y0=(i-x0)/cols;
+  for(let r=1;r<20;r++){let best=-1,bd=1e9;
+    for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const xx=x0+dx,yy=y0+dy;if(xx<0||yy<0||xx>=cols||yy>=rows)continue;const j=xx+yy*cols;
+      if(m[j]){const d=dx*dx+dy*dy;if(d<bd){bd=d;best=j}}}
+    if(best>=0)return{x:best%cols+.5,y:Math.floor(best/cols)+.5}}
+  if(passI(i,false))return{x,y};const j=nearestPassI(i,false);return j<0?{x,y}:{x:j%F.cols+.5,y:Math.floor(j/F.cols)+.5}}
 function planEnemy(pSquads){planSquads(F.enemySquads,1,pSquads)}
 // 작전 AI (적군, 그리고 우리 편 '자동 작전' 공용): 역할에 따라 깃발·우선 대상·도착 후 행동을 정함
 function planSquads(list,side,opp){
@@ -1011,6 +1019,19 @@ function planSquads(list,side,opp){
 
 // ================= 전투 시뮬레이션 =================
 function lastSpeed(){let v=1;try{v=+localStorage.getItem(KEY+'.spd')||1}catch(e){}return [1,2,4,8].includes(v)?v:1}
+// 돈을 많이 남긴 채 출전하면 한 번 알려 줌 — 적군은 남은 돈까지 다 쓴 것으로 계산되기 때문
+let idleOk=0;
+function idleMoneyWarn(){
+  if(PV||idleOk===S.stage)return false;
+  const aV=ORDER.reduce((s,t)=>s+S.army[t]*TYPES[t].cost,0);
+  return S.money>=Math.max(30,aV*0.15);
+}
+function guardedStart(){
+  if(!idleMoneyWarn()){startBattle();return}
+  dialog(`<p class="dmsg">💰 쓰지 않은 돈 <b>${S.money}원</b>이 남아 있어요.<br>적군은 <b>이 돈까지 모두 병사로 바꾼 것으로</b> 계산해서 나와요.<br>그대로 공격하면 그만큼 불리해요.</p>
+    <div class="row" style="justify-content:center"><button data-r="go">그냥 공격</button><button class="primary" data-r="shop">① 모집하러 가기</button></div>`,
+    r=>{if(r==='go'){idleOk=S.stage;startBattle()}else if(r==='shop')goTo(1)});
+}
 function startBattle(){
   const active=S.squads.map((s,i)=>({s,i})).filter(o=>o.s.placed&&sumc(o.s.comp)>0);
   if(!active.length){toast('출전할 분대가 없습니다');return}
@@ -1037,9 +1058,38 @@ function los(x0,y0,x1,y1,ignore=-1){
   for(let i=1;i<n;i++){const ci=idxOf(x0+dx*i/n,y0+dy*i/n);if(ci===c0||ci===c1)continue;const t=F.T[ci];if(t===T_WALL||(t===T_CASTLE&&F.cid[ci]!==ignore))return false}
   return true;
 }
+// 몸이 한 칸보다 큰 병사(투척기·대방패)는 벽·호수에 바짝 붙은 최단 경로를 따라가면 모서리에 끼므로
+// 주변 3×3칸이 모두 비어 있는 '넓은 길' 칸만 따라 움직인다
+const isWide=u=>u.r>0.5&&!u.d.climb;
+function wideMap(){
+  if(F.wideM)return F.wideM;
+  const {cols,rows}=F,m=new Uint8Array(cols*rows);
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){let ok=1;
+    for(let dy=-1;dy<=1&&ok;dy++)for(let dx=-1;dx<=1;dx++){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=cols||ny>=rows)continue;if(!passI(nx+ny*cols,false)){ok=0;break}}
+    m[x+y*cols]=ok}
+  return F.wideM=m;
+}
 function lineClear(u,gx,gy){
   const dx=gx-u.x,dy=gy-u.y,n=Math.ceil(Math.hypot(dx,dy)/0.4),c0=idxOf(u.x,u.y),cl=!!u.d.climb;
+  if(isWide(u)){const m=wideMap();for(let i=1;i<=n;i++){const ci=idxOf(u.x+dx*i/n,u.y+dy*i/n);if(ci!==c0&&!m[ci])return false}return true}
   for(let i=1;i<=n;i++){const ci=idxOf(u.x+dx*i/n,u.y+dy*i/n);if(ci!==c0&&!passI(ci,cl))return false}return true;
+}
+function flowFieldW(gi){
+  const key=-1-gi;let f=F.flow.get(key);if(f)return f;
+  if(F.flow.size>300)F.flow.clear();
+  const m=wideMap(),{cols,rows}=F,N=cols*rows;f=new Int32Array(N).fill(-1);
+  let s=gi;
+  if(!m[s]){s=-1;const x0=gi%cols,y0=(gi-x0)/cols;
+    for(let r=1;r<25&&s<0;r++){let bd=1e9;
+      for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const x=x0+dx,y=y0+dy;if(x<0||y<0||x>=cols||y>=rows)continue;const j=x+y*cols;
+        if(m[j]){const d=dx*dx+dy*dy;if(d<bd){bd=d;s=j}}}}}
+  if(s>=0){const q=new Int32Array(N);let h=0,t=0;f[s]=0;q[t++]=s;
+    while(h<t){const i=q[h++],x=i%cols,y=(i-x)/cols,nd=f[i]+1;
+      if(x>0&&f[i-1]<0&&m[i-1]){f[i-1]=nd;q[t++]=i-1}
+      if(x<cols-1&&f[i+1]<0&&m[i+1]){f[i+1]=nd;q[t++]=i+1}
+      if(y>0&&f[i-cols]<0&&m[i-cols]){f[i-cols]=nd;q[t++]=i-cols}
+      if(y<rows-1&&f[i+cols]<0&&m[i+cols]){f[i+cols]=nd;q[t++]=i+cols}}}
+  F.flow.set(key,f);return f;
 }
 function nearestPassI(i,climb){
   const {cols,rows}=F,x0=i%cols,y0=(i-x0)/cols;
@@ -1067,7 +1117,13 @@ function moveTo(u,gx,gy,spd,dt){
   const ci=idxOf(u.x,u.y),v=spd*SPEED*(F.T[ci]===T_MUD?0.5:1)*dt,gci=idxOf(gx,gy),climb=!!u.d.climb;
   let wx=gx,wy=gy;u.wpT-=dt;
   if(u.wpT<=0||u.wpG!==gci){u.wpT=0.25+Math.random()*0.1;u.wpG=gci;u.direct=lineClear(u,gx,gy)}
-  if(!u.direct){const f=flowField(gci,climb),cd=f[ci];
+  if(!u.direct){const wide=isWide(u);let f=wide?flowFieldW(gci):flowField(gci,climb),cd=f[ci];
+    if(wide&&cd<0){   // 넓은 길 밖(벽 옆)에 있으면: 2칸 안의 넓은 길 칸으로 먼저 빠져나옴, 없으면 일반 길
+      const {cols,rows}=F,x=ci%cols,y=(ci-x)/cols;let bn=-1,bv=1e9;
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=cols||ny>=rows)continue;
+        const v2=f[nx+ny*cols];if(v2<0)continue;const sc=v2+Math.hypot(dx,dy)*0.5;if(sc<bv){bv=sc;bn=nx+ny*cols}}
+      if(bn>=0){wx=bn%cols+.5;wy=Math.floor(bn/cols)+.5}
+      else{f=flowField(gci,climb);cd=f[ci]}}
     if(cd>0){const {cols,rows}=F,x=ci%cols,y=(ci-x)/cols;let bn=-1,bv=cd;
       for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=cols||ny>=rows)continue;
         const v2=f[nx+ny*cols];if(v2<0||v2>=bv)continue;if(dx&&dy&&(f[x+dx+y*cols]<0||f[x+(y+dy)*cols]<0))continue;bv=v2;bn=nx+ny*cols}
@@ -1123,7 +1179,7 @@ function hurt(e,dmg,ranged,src){
 }
 function hurtCastle(k,dmg,src){
   if(!k.alive)return;if(src)src.sq.dmg=(src.sq.dmg||0)+Math.min(dmg,k.hp);k.hp-=dmg;k.flash=0.12;
-  if(k.hp<=0){k.hp=0;k.alive=false;for(const i of k.cells){F.T[i]=T_RUBBLE;F.cid[i]=-1}F.flow.clear();F.dirty=true;
+  if(k.hp<=0){k.hp=0;k.alive=false;for(const i of k.cells){F.T[i]=T_RUBBLE;F.cid[i]=-1}F.flow.clear();F.wideM=null;F.dirty=true;
     const cx=(k.x0+k.x1)/2,cy=(k.y0+k.y1)/2;
     if(k.crown){for(let j=0;j<3;j++)B.fx.push({k:'ring',x:cx,y:cy,r0:1,r1:8+j*5,t:0,T:0.8+j*0.35,col:k.side?RED:BLUE});
       toast(k.side?'👑 적의 왕관을 부쉈습니다!':'👑 우리 왕관이 부서졌습니다…')}
@@ -1668,7 +1724,7 @@ function campIcon(px){return `<svg width="${px}" height="${px}"><rect x="${px*0.
 function terrainList(){const s=new Set();for(const t of F.T)if(TNAME[t]&&t!==T_CASTLE)s.add(TNAME[t]);const nc=F.castles.filter(k=>!k.crown).length;if(nc)s.add('성 ×'+nc);return [...s].join(', ')||'허허벌판'}
 function panelShop(){
   const base=stageBase(S.stage);
-  let h=`${!PV&&isBoss(S.stage)?'<div class="box" style="border:1px solid #ff6b5b;background:#3a1f24">👹 <b>보스 스테이지!</b> 적이 15% 더 강하지만 보상이 2배예요.</div>':''}<h2>① 병사 모집</h2><p class="muted">보유한 돈으로 병사를 구매하세요. 판매하면 전액 환불됩니다. 한 번 뽑은 병사는 전투에서 쓰러져도 다음 전투에 다시 출전합니다.</p>`;
+  let h=`${!PV&&isBoss(S.stage)?'<div class="box" style="border:1px solid #ff6b5b;background:#3a1f24">👹 <b>보스 스테이지!</b> 적이 15% 더 강하지만 보상이 2배예요.</div>':''}<h2>① 병사 모집</h2>${!PV&&S.money>=30?'<div class="box" style="font-size:12.5px;color:#ffd27a">💡 남은 돈도 적군 규모에 그대로 반영돼요 (다 쓴 것으로 계산). 출전 전에 다 쓰는 게 유리해요.</div>':''}<p class="muted">보유한 돈으로 병사를 구매하세요. 판매하면 전액 환불됩니다. 한 번 뽑은 병사는 전투에서 쓰러져도 다음 전투에 다시 출전합니다.</p>`;
   for(const t of ORDER){const d=TYPES[t];
     const rng=d.aoe?`범위 ${d.aoe}`:`사거리 ${d.range}`;
     if(!isUnlocked(t)){h+=`<div class="card locked"><div>${iconSVG(t,'#59636f',34)}</div><div class="info"><div class="nm">🔒 ${d.name}<span class="cost">${d.cost}원</span></div>
@@ -1798,7 +1854,7 @@ function goTo(n){
     if(!ne.length){toast('분대에 병사를 편성하세요');return}
     const un=ne.filter(o=>!o.q.placed);if(un.length){toast(`분대 ${un.map(o=>o.i+1).join(', ')}이(가) 배치되지 않았습니다`);if(S.step!==2){S.step=2;renderPanel()}return}
   }
-  if(n===4){if(S.step!==3){S.step=3;renderPanel()}startBattle();return}   // 4. 전투 = 공격 개시
+  if(n===4){if(S.step!==3){S.step=3;renderPanel()}guardedStart();return}   // 4. 전투 = 공격 개시
   S.step=n;save();renderPanel();
 }
 function act(a,ds){
@@ -1836,7 +1892,7 @@ function act(a,ds){
     case 'split':splitSquad(selSquad);break;
     case 'clearflags':q.flags=[];break;
     case 'range':showRange=!showRange;break;
-    case 'attack':startBattle();return;
+    case 'attack':guardedStart();return;
     case 'pvpquit':ask('PvP를 그만두고 나갈까요?<br>(전투 전이라 기록은 남지 않아요)','나가기').then(ok=>{if(ok)endPvp()});return;
     case 'spd':if(B){B.speed=+ds.v;B.skip=false}try{localStorage.setItem(KEY+'.spd',ds.v)}catch(e){}break;   // 고른 속도를 다음 전투에도
     case 'skip':if(B&&!B.over){B.skip=!B.skip;B.paused=false}break;

@@ -17,7 +17,7 @@ const b=g.S.squads[g.S.squads.length-1];const ox=b.x,oy=b.y;b.x=a.x;b.y=a.y+g.fo
 console.log('겹친 자리 유효?',g.validPlace(b,b.x,b.y,0,g.S.squads.length-1),'→ 보정 자리',JSON.stringify(g.findNear(b,g.S.squads.length-1,3)));
 b.x=ox;b.y=oy;
 // 끝까지 빨리 (frame 대신 직접 반복)
-g.goTo(4);console.log('전투 시작',!!g.B);
+g.S.money=0;g.goTo(4);console.log("전투 시작",!!g.B);
 g.act('skip',{});console.log('skip 켜짐',g.B.skip);
 let k=0;while(!g.B.over&&k<20000){g.stepSim(1/30);k++}
 console.log('전투 끝',g.B.over,'steps',k);
