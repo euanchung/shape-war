@@ -1154,19 +1154,45 @@ function castleTarget(u,kind){
     if(d>u.d.detect||d>=bd)continue;if(u.d.ranged&&!los(u.x,u.y,px,py,k.id))continue;bd=d;best={castle:k}}
   return best;
 }
+// ---- 가까운 유닛 찾기용 격자 (매 스텝 새로 만듦) ----
+// 표적을 고를 때 상대 군대 전원을 훑으면 큰 전투(양쪽 1500명+)에서 느려지므로, 주변 칸에 있는 유닛만 봄.
+// 격자는 스텝 시작 위치 기준이라 반경에 여유(+1칸)를 두고, 정확한 거리 검사는 호출한 쪽에서 함.
+const GB=4,GBUF=[],GCELLS=[];
+function buildGrid(){
+  const W=Math.ceil(F.cols/GB)+1,H=Math.ceil(F.rows/GB)+1,g=[new Array(W*H),new Array(W*H)];
+  for(const e of B.units){if(!e.alive)continue;
+    const gx=Math.max(0,Math.min(W-1,Math.floor(e.x/GB))),gy=Math.max(0,Math.min(H-1,Math.floor(e.y/GB))),k=gy*W+gx,c=g[e.side];
+    (c[k]||(c[k]=[])).push(e)}
+  B.grid=g;B.gW=W;B.gH=H;
+}
+function gridNear(side,x,y,R){   // 결과는 공용 버퍼(GBUF) — 다음 호출 전에 다 쓸 것
+  GBUF.length=0;if(!B.grid){for(const e of B.side[side])GBUF.push(e);return GBUF}
+  const W=B.gW,H=B.gH,g=B.grid[side];
+  const x0=Math.max(0,Math.floor((x-R)/GB)),x1=Math.min(W-1,Math.floor((x+R)/GB)),y0=Math.max(0,Math.floor((y-R)/GB)),y1=Math.min(H-1,Math.floor((y+R)/GB));
+  for(let gy=y0;gy<=y1;gy++)for(let gx=x0;gx<=x1;gx++){const c=g[gy*W+gx];if(c)for(let i=0;i<c.length;i++)GBUF.push(c[i])}
+  return GBUF;
+}
+function gridCells(side,x,y,R){   // 반경 R을 덮는 칸들의 목록(칸마다 유닛 배열) — 유닛을 하나하나 복사하지 않아 더 빠름
+  GCELLS.length=0;if(!B.grid){GCELLS.push(B.side[side]);return GCELLS}
+  const W=B.gW,H=B.gH,g=B.grid[side];
+  const x0=Math.max(0,Math.floor((x-R)/GB)),x1=Math.min(W-1,Math.floor((x+R)/GB)),y0=Math.max(0,Math.floor((y-R)/GB)),y1=Math.min(H-1,Math.floor((y+R)/GB));
+  for(let gy=y0;gy<=y1;gy++)for(let gx=x0;gx<=x1;gx++){const c=g[gy*W+gx];if(c)GCELLS.push(c)}
+  return GCELLS;
+}
 function pickTarget(u,exclude){
   const d=u.d;if(d.ranged&&inT(u,T_FOREST))return null;
   const pr=u.sq.priority,ninja=u.type==='ninja';
   if(pr==='castle'||pr==='crown'){const c=castleTarget(u,pr);if(c)return c}
   if(!B.alive[1-u.side])return castleTarget(u,'crown');   // 상대 군대가 전멸 → 왕관만 노림
   let best=null,bd=1e9,bp=null,bpd=1e9;
-  for(const e of B.side[1-u.side]){if(!e.alive||e===exclude)continue;
+  const cells=gridCells(1-u.side,u.x,u.y,d.detect+1.9);
+  for(let ci=0;ci<cells.length;ci++){const cell=cells[ci];for(let ii=0;ii<cell.length;ii++){const e=cell[ii];if(!e.alive||e===exclude)continue;
     const dist=Math.hypot(e.x-u.x,e.y-u.y);if(dist>d.detect+e.r)continue;
     let dd=dist;if(d.minRange&&dist<d.minRange)dd+=50;
     const isP=(pr!=='none'&&pr!=='castle'&&pr!=='crown')?e.type===pr:(ninja&&(e.type==='archer'||e.type==='cat'));
     if(!(dd<bd||(isP&&dd<bpd)))continue;
     if(!canHit(u,e))continue;
-    if(dd<bd){bd=dd;best=e}if(isP&&dd<bpd){bpd=dd;bp=e}}
+    if(dd<bd){bd=dd;best=e}if(isP&&dd<bpd){bpd=dd;bp=e}}}
   return bp||best||castleTarget(u);
 }
 function validTarget(u,t){
@@ -1176,7 +1202,13 @@ function validTarget(u,t){
   if(u.d.ranged&&inT(u,T_FOREST))return false;
   return canHit(u,t);
 }
-function nearestEnemy(u){let b=null,bd=1e9;for(const e of B.side[1-u.side]){if(!e.alive)continue;const d=(e.x-u.x)**2+(e.y-u.y)**2;if(d<bd){bd=d;b=e}}return b}
+function nearestEnemy(u){
+  const far=Math.max(F.cols,F.rows);
+  for(let R=8;;R*=2){const all=!B.grid||R>=far;let b=null,bd=1e9;   // 가까운 칸부터 넓혀 가며 찾음
+    const cells=all?[B.side[1-u.side]]:gridCells(1-u.side,u.x,u.y,R);
+    for(const cell of cells)for(let ii=0;ii<cell.length;ii++){const e=cell[ii];if(!e.alive)continue;const d=(e.x-u.x)**2+(e.y-u.y)**2;if(d<bd){bd=d;b=e}}
+    if(all||(b&&Math.sqrt(bd)<=R-1))return b}
+}
 function ninjaHop(u,cur){
   const c=B.side[1-u.side].filter(e=>e.alive&&e!==cur&&Math.hypot(e.x-u.x,e.y-u.y)<6);if(!c.length)return null;
   const back=c.filter(e=>e.type==='archer'||e.type==='cat'),pool=back.length?back:c;return pool[Math.floor(Math.random()*pool.length)];
@@ -1203,7 +1235,7 @@ function attack(u,t,tx,ty){
   if(u.type==='archer'){B.proj.push({k:'arrow',side:u.side,src:u,x:u.x,y:u.y,t,tx,ty,dmg:d.atk,ang:Math.atan2(ty-u.y,tx-u.x)});return}
   if(u.type==='cat'){const dist=Math.hypot(tx-u.x,ty-u.y);B.proj.push({k:'stone',side:u.side,src:u,sx:u.x,sy:u.y,tx,ty,x:u.x,y:u.y,h:0,t:0,T:0.4+dist/12,dmg:d.atk,spl:d.splash,top:Math.max(1.5,dist*0.22)});return}
   if(u.type==='hex'){
-    for(const e of B.side[1-u.side])if(e.alive&&Math.hypot(e.x-u.x,e.y-u.y)<=d.aoe+e.r&&los(u.x,u.y,e.x,e.y))hurt(e,d.atk,false,u);
+    for(const e of gridNear(1-u.side,u.x,u.y,d.aoe+1.9))if(e.alive&&Math.hypot(e.x-u.x,e.y-u.y)<=d.aoe+e.r&&los(u.x,u.y,e.x,e.y))hurt(e,d.atk,false,u);
     for(const k of F.castles)if(k.alive&&k.side!==u.side&&rectDist(k,u.x,u.y)<=d.aoe)hurtCastle(k,d.atk,u);
     B.fx.push({k:'ring',x:u.x,y:u.y,r0:u.r,r1:d.aoe,t:0,T:0.4,col:u.side?'#ff9a8a':'#9cc4ff'});return}
   let dmg=d.atk;
@@ -1267,14 +1299,16 @@ function updSquads(dt){
   }
 }
 function separate(){
-  const H=new Map(),us=B.units;
-  for(const u of us){if(!u.alive)continue;const k=((u.x/2)|0)+((u.y/2)|0)*4096;let a=H.get(k);if(!a)H.set(k,a=[]);a.push(u)}
-  for(const u of us){if(!u.alive)continue;const bx=(u.x/2)|0,by=(u.y/2)|0;
-    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const a=H.get(bx+dx+(by+dy)*4096);if(!a)continue;
+  // 2칸 단위 버킷 (Map 대신 배열 — 큰 전투에서 훨씬 빠름). 밖으로 살짝 나간 유닛은 가장자리 버킷에 넣음
+  const us=B.units,W=(F.cols>>1)+4,Hh=(F.rows>>1)+4,H=new Array(W*Hh);
+  const bk=v=>v<0?0:v;
+  for(const u of us){if(!u.alive)continue;const k=Math.min(W-1,bk(((u.x/2)|0)+1))+Math.min(Hh-1,bk(((u.y/2)|0)+1))*W;let a=H[k];if(!a)H[k]=a=[];a.push(u)}
+  for(const u of us){if(!u.alive)continue;const bx=Math.min(W-1,bk(((u.x/2)|0)+1)),by=Math.min(Hh-1,bk(((u.y/2)|0)+1));
+    for(let dy=-1;dy<=1;dy++){const yy=by+dy;if(yy<0||yy>=Hh)continue;for(let dx=-1;dx<=1;dx++){const xx=bx+dx;if(xx<0||xx>=W)continue;const a=H[xx+yy*W];if(!a)continue;
       for(const o of a){if(o.id<=u.id)continue;let ddx=o.x-u.x,ddy=o.y-u.y;const rr=u.r+o.r,d2=ddx*ddx+ddy*ddy;if(d2>=rr*rr)continue;
         let d=Math.sqrt(d2);if(d<1e-4){ddx=Math.random()-.5;ddy=Math.random()-.5;d=Math.hypot(ddx,ddy)}
         const ov=rr-d,mu=u.r*u.r,mo=o.r*o.r,wu=mo/(mu+mo),wo=mu/(mu+mo),nx=ddx/d,ny=ddy/d;
-        u.x-=nx*ov*wu;u.y-=ny*ov*wu;o.x+=nx*ov*wo;o.y+=ny*ov*wo}}}
+        u.x-=nx*ov*wu;u.y-=ny*ov*wu;o.x+=nx*ov*wo;o.y+=ny*ov*wo}}}}
 }
 function terrainPush(u){
   const r=u.r,{cols,rows,T}=F,cl=!!u.d.climb;
@@ -1288,7 +1322,7 @@ function terrainPush(u){
 }
 function stepSim(dt){
   B.time+=dt;B.alive=[0,0];for(const u of B.units)if(u.alive)B.alive[u.side]++;
-  updSquads(dt);
+  buildGrid();updSquads(dt);
   for(const u of B.units)if(u.alive)think(u,dt);
   separate();for(const u of B.units)if(u.alive)terrainPush(u);
   for(const p of B.proj){
@@ -1300,7 +1334,7 @@ function stepSim(dt){
     }else{
       p.t+=dt;const f=Math.min(1,p.t/p.T);p.x=lerp(p.sx,p.tx,f);p.y=lerp(p.sy,p.ty,f);p.h=Math.sin(Math.PI*f)*p.top;
       if(f>=1){p.dead=true;
-        for(const e of B.side[1-p.side])if(e.alive&&Math.hypot(e.x-p.tx,e.y-p.ty)<=p.spl+e.r&&!inT(e,T_FOREST))hurt(e,p.dmg,true,p.src);
+        for(const e of gridNear(1-p.side,p.tx,p.ty,p.spl+1.9))if(e.alive&&Math.hypot(e.x-p.tx,e.y-p.ty)<=p.spl+e.r&&!inT(e,T_FOREST))hurt(e,p.dmg,true,p.src);
         for(const k of F.castles)if(k.alive&&k.side!==p.side&&rectDist(k,p.tx,p.ty)<=p.spl)hurtCastle(k,p.dmg,p.src);
         B.fx.push({k:'ring',x:p.tx,y:p.ty,r0:0.3,r1:p.spl,t:0,T:0.45,col:'#5a4a3a'})}
     }
