@@ -1176,9 +1176,11 @@ function counterGo(side){const o=B.side[1-side];if(!o.length)return true;
   const oa=o.filter(u=>u.alive).length,ma=B.side[side].filter(u=>u.alive).length;
   return (oa<=o.length*0.2&&ma>=oa*3)||(bclock()>=TIME_LIMIT-40&&ma>oa)}   // 적이 크게 줄고 우리가 확실히 많을 때만
 function updSquads(dt){
+  const wiped=[0,1].map(sd=>!B.side[sd].some(u=>u.alive));
   for(const s of B.squads){
     const al=s.units.filter(u=>u.alive);if(!al.length)continue;
     if(s.side===1&&s.after==='hold'&&B.time>25)s.after='charge';
+    if(s.after==='hold'&&wiped[1-s.side])s.after='charge';   // 지킬 상대가 없으면 대기하던 분대도 왕관으로
     if(s.after==='counter'&&counterGo(s.side))s.after='charge';   // 반격 명령: 지키다가 때가 되면 돌격
     let ms=Infinity;for(const u of al)if(u.type!=='ninja')ms=Math.min(ms,u.d.speed);s.march=ms===Infinity?4:ms;
     if(!s.cur&&s.flags.length){let cx=0,cy=0;al.forEach(u=>{cx+=u.x;cy+=u.y});cx/=al.length;cy/=al.length;
@@ -1239,7 +1241,7 @@ function stepSim(dt){
   for(const k of F.castles)if(k.flash>0)k.flash-=dt;
   // 승패: 왕관이 부서진 편이 짐 (군대가 남아 있어도). 시간 초과·양쪽 전멸이면 왕관 체력으로 판정
   const a0=B.side[0].some(u=>u.alive),a1=B.side[1].some(u=>u.alive);
-  if(a0!==a1&&!B.wipeMsg){B.wipeMsg=true;toast(a0?'적군 전멸! 이제 적 왕관 👑을 부수세요':'아군 전멸… 적이 우리 왕관으로 향합니다')}
+  if(a0!==a1&&!B.wipeMsg){B.wipeMsg=true;toast(a0?'적군 전멸! 남은 분대가 모두 적 왕관 👑으로 향합니다':'아군 전멸… 적이 우리 왕관으로 향합니다')}
   const down=F.crowns.find(k=>!k.alive);let res=null;
   if(down)res={win:down.side===1,why:down.side===1?'crown':'crownLost'};
   else if(bclock()>=TIME_LIMIT||(!a0&&!a1)){res=crownJudge(bclock()>=TIME_LIMIT?'time':'draw');toast(res.why==='time'?'⏰ 시간 초과! 왕관 체력으로 판정합니다':'양쪽 모두 전멸! 왕관 체력으로 판정합니다')}
