@@ -478,7 +478,10 @@ function ensureStage(){
     const cols=Math.max(Math.min(150,Math.max(44+(S.stage-1)*4,Math.round(Math.sqrt(eN*2)*7.5))),Math.round(Math.sqrt(eN)*5));
     S.sd={stage:S.stage,cols,ecomp,enemyCamps:null,enemySquads:null};
   }
-  buildField();save();
+  buildField();
+  // 깃발은 다음 스테이지에도 그대로 — 새 지형에서 호수·벽·성 위나 전쟁터 밖이 된 깃발만 지움
+  S.squads.forEach(q=>{q.flags=(q.flags||[]).filter(f=>f.x>=0&&f.y>=0&&f.x<F.cols&&f.y<F.rows&&passI(idxOf(f.x,f.y),false))});
+  save();
 }
 // 저장된 스테이지 구성(S.sd)으로 전쟁터를 만듦. 지형은 스테이지 번호로 항상 똑같이 생성됨
 function buildField(){
@@ -1335,7 +1338,7 @@ function showResult(win,why){
   const lost=zero();
   for(const u of B.side[0])if(!u.alive)lost[u.type]++;   // 쓰러진 병사도 다음 전투에 그대로 복귀
   S.money+=reward;const st=S.stage,rk0=rankOf(rankSt());let allClear=false;const un0=ORDER.filter(t=>isUnlocked(t));
-  if(win){S.best[st]=Math.max(S.best[st]||0,stars);if(st<MAX_STAGE){S.stage++;S.squads.forEach(q=>q.flags=[])}else if(!S.clear){S.clear=true;allClear=true}}   // 다음 스테이지로 가면 깃발 자동 제거 · 300이 마지막   // 다음 스테이지로 가면 깃발 자동 제거
+  if(win){S.best[st]=Math.max(S.best[st]||0,stars);if(st<MAX_STAGE){S.stage++}else if(!S.clear){S.clear=true;allClear=true}}   // 깃발은 ensureStage에서 새 지형에 맞게 정리 · 300이 마지막   // 다음 스테이지로 가면 깃발 자동 제거
   S.squads.forEach(q=>{if(!sumc(q.comp))q.placed=false});
   // 전적 · MVP · 업적 · 랭크 업
   const dur=bclock(),mvp=B.squads.filter(s=>s.side===0).sort((a,b)=>(b.dmg||0)-(a.dmg||0))[0];
