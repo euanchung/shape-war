@@ -319,7 +319,7 @@ function applySave(d){
 let localStamp=0,touched=false;   // 이 브라우저에서 불러온 진도의 저장 시각 / 이번 방문에 조작했는지
 function load(){checkStorage();try{const d=storageOK&&JSON.parse(localStorage.getItem(SAVE_KEY));if(d&&applySave(d)){localStamp=d.savedAt||0;return}}catch(e){}newGame()}
 function updateSaveLbl(){const el=$('#saveLbl');if(!el)return;
-  if(CLOUD.ref&&CLOUD.ok){el.textContent='☁ 계정에 자동 저장';el.className='savelbl';el.title='진도가 내 Claude 계정에 자동으로 저장됩니다. 다른 기기에서 이 페이지를 열어도 이어서 할 수 있어요.'}
+  if(CLOUD.ref&&CLOUD.ok){el.textContent='☁ 계정에 자동 저장';el.className='savelbl';el.title=AUTH.id?'진도가 내 게임 아이디('+AUTH.id+')에 자동으로 저장됩니다. 다른 기기에서 같은 아이디로 로그인하면 이어서 할 수 있어요.':'진도가 내 Claude 계정에 자동으로 저장됩니다. 다른 기기에서 이 페이지를 열어도 이어서 할 수 있어요.'}
   else if(storageOK){el.textContent='✓ 이 브라우저에 자동 저장';el.className='savelbl';el.title='진도가 이 브라우저에 자동으로 저장됩니다. 같은 브라우저로 다시 열면 이어서 할 수 있어요. 다른 기기로 옮기려면 💾 저장 파일을 쓰세요.'}
   else{el.textContent='⚠ 자동 저장 안 됨';el.className='savelbl bad';el.title='이 창에서는 진도를 자동 저장할 수 없습니다. 💾 저장 파일로 진도를 내려받아 두었다가 📂 불러오기로 이어서 하세요.'}}
 // ---- 페이지 안 대화상자 (공유 페이지에서는 브라우저 confirm 창이 막혀 있어서 직접 만듦) ----
@@ -1622,7 +1622,7 @@ async function openRanking(tab='pvp'){
 const STEPN=['모집','편성·배치','작전','전투'];
 function updateTop(){
   updateRankBtn();
-  $('#stageStat').innerHTML=PV?`⚔ <b>${PV.mode==='fair'?'공정전':'랭크전'}</b> <span class="muted">vs</span> ${esc(PV.opp.id)}`:`스테이지 <b>${S.stage}</b>`;$('#moneyLbl').textContent=S.money;
+  $('#stageStat').innerHTML=PV?`⚔ <b>${PV.mode==='fair'?'공정전':'랭크전'}</b>`:`스테이지 <b>${S.stage}</b>`;$('#stageStat').title=PV?'상대: '+PV.opp.id:'';$('#moneyLbl').textContent=S.money;
   $('#steps').innerHTML=STEPN.map((n,i)=>`<button class="pill ${S.step===i+1?'on':''} ${S.step!==4&&i<3&&i+1!==S.step?'click':''}" data-step="${i+1}">${i+1}. ${n}</button>`).join('');
 }
 function compChips(c,color){return `<div class="chips">${ORDER.filter(t=>c[t]>0).map(t=>`<span class="chip">${iconSVG(t,color,20)}${c[t]}</span>`).join('')||'<span class="muted">없음</span>'}</div>`}

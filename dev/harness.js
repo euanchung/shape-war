@@ -1,3 +1,4 @@
+process.on('unhandledRejection',e=>{if(!(e&&e.code==='ERR_UNSUPPORTED_ESM_URL_SCHEME'))console.error(e)}); // Firebase SDK(https) import는 Node에서 실패 — 무시
 const fs=require('fs');
 const html=fs.readFileSync(process.argv[2],'utf8');
 const code=html.split('<script>')[1].split('</script>')[0];
