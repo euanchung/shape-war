@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function myId() { return request.auth.token.email.split('@')[0]; }
+
+    // 개인 진도: 본인만 읽고 씀
+    match /saves/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+    // 공개 프로필 (랭킹): 누구나 읽고, 본인만 씀
+    match /users/{uid} {
+      allow read: if true;
+      allow write: if isOwner(uid)
+        && request.resource.data.id == myId()
+        && request.resource.data.stage is int
+        && request.resource.data.stage >= 1 && request.resource.data.stage <= 300
+        && request.resource.data.pvp is int;
+    }
+    // 방어 부대 (PvP 상대 찾기): 로그인한 사람만 읽고, 본인만 씀
+    match /defense/{uid} {
+      allow read: if signedIn();
+      allow write: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.id == myId();
+    }
+    // PvP 전투 기록: 공격한 사람이 만들고, 당사자만 읽고, 방어한 사람은 확인 표시만 바꿈
+    match /battles/{bid} {
+      allow create: if signedIn()
+        && request.resource.data.a == request.auth.uid
+        && request.resource.data.d != request.auth.uid
+        && request.resource.data.dd is int
+        && request.resource.data.dd >= -40 && request.resource.data.dd <= 40
+        && request.resource.data.seen == false;
+      allow read: if signedIn()
+        && (resource.data.a == request.auth.uid || resource.data.d == request.auth.uid);
+      allow update: if signedIn()
+        && resource.data.d == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
+    }
+  }
+}
