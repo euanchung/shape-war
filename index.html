@@ -216,7 +216,7 @@ const isUnlocked=(t,st=S.stage)=>st>=unlockAt(t);
 const SYM = {inf:'●',tank:'■',archer:'▲',cav:'◆',ninja:'★',cat:'⬟',hex:'⬢'};
 const SPEED = 0.9;           // 이동속도 1 = 초당 0.9칸
 const TIME_SCALE = 2;        // 1배속 = 예전 2배속. 화면 시계 1초 = 시뮬레이션 2초 (2·4·8배속이면 시계·제한 시간도 그만큼 빨리 감)
-const TIME_LIMIT = 300;      // 전투 제한 시간(화면 시계 기준 초)
+const TIME_LIMIT = 180;      // 전투 제한 시간 3분 (화면 시계 기준 초) — 자동 플레이 50판: 평균 약 1.2분, 가장 긴 판 1분 45초
 const CROWN = 5;             // 왕관 크기(칸)
 const bclock=()=>B?B.time/TIME_SCALE:0;   // 화면에 보이는 전투 시간(초)
 // ================= 랭크 (도달한 스테이지로 정함) =================
