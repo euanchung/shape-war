@@ -6,13 +6,16 @@
 <title>도형 전쟁</title>
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:#1c222b;color:#e8ecf2;font-family:'Pretendard','Malgun Gothic','Apple SD Gothic Neo',system-ui,sans-serif;font-size:14px}
+html,body{margin:0;height:100%;overflow:hidden;background:#1c222b;color:#e8ecf2;font-family:'Pretendard','Malgun Gothic','Apple SD Gothic Neo',system-ui,sans-serif;font-size:14px}
+/* 스크롤바 숨기기 (휠·터치 스크롤은 그대로 됨) */
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
 #app{display:flex;flex-direction:column;height:100vh}
-header{display:flex;align-items:center;gap:14px;padding:8px 14px;background:#141920;border-bottom:1px solid #2c3542}
+header{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#141920;border-bottom:1px solid #2c3542}
 .title{font-weight:800;font-size:18px;letter-spacing:-.3px}
 .title span{color:#5b9bff}
 .steps{display:flex;gap:6px;flex:1}
-.pill{padding:5px 12px;border-radius:999px;background:#262f3b;color:#8a97a8;font-size:13px;border:none}
+.pill{white-space:nowrap;padding:5px 12px;border-radius:999px;background:#262f3b;color:#8a97a8;font-size:13px;border:none}
 .pill.on{background:#3b7ddd;color:#fff;font-weight:700}
 .pill.click{cursor:pointer;color:#cfe0ff}
 .stat{font-size:14px;color:#aab6c6}
@@ -20,6 +23,11 @@ header{display:flex;align-items:center;gap:14px;padding:8px 14px;background:#141
 main{flex:1;display:flex;min-height:0}
 aside{width:360px;flex-shrink:0;overflow-y:auto;padding:14px;background:#181e26;border-right:1px solid #2c3542}
 #fieldWrap{flex:1;position:relative;min-width:0;overflow:hidden}
+/* 옆 패널 접기: 접으면 전쟁터가 화면 대부분을 차지 */
+#app.collapsed aside{display:none}
+#panelTog{position:absolute;left:0;top:12px;z-index:5;padding:14px 5px;border-radius:0 9px 9px 0;border-left:none;background:#28323fe6;font-size:13px;line-height:1}
+#panelTog:hover{background:#3b7ddd}
+#app.collapsed #panelTog{padding:14px 8px}
 canvas{display:block}
 h2{margin:0 0 6px;font-size:17px}
 h3{margin:14px 0 6px;font-size:14px;color:#cdd6e2}
@@ -34,6 +42,7 @@ button.big{width:100%;padding:11px;font-size:16px;margin-top:12px}
 button.on{background:#3b7ddd;border-color:#3b7ddd}
 .card{display:flex;gap:10px;align-items:center;padding:8px;border-radius:9px;background:#212a35;margin-bottom:7px}
 .card .info{flex:1;min-width:0}
+.card.locked{opacity:.55;background:#1a2029}
 .nm{font-weight:700}
 .cost{color:#ffd166;font-weight:700;margin-left:4px}
 .st{font-size:11.5px;color:#9fb0c4;margin-top:2px}
@@ -57,14 +66,14 @@ button.on{background:#3b7ddd;border-color:#3b7ddd}
 select{font:inherit;background:#28323f;color:#e8ecf2;border:1px solid #3a4656;border-radius:6px;padding:4px}
 input[type=range]{width:100%}
 label.lb{display:block;font-size:12.5px;color:#aab6c6;margin:8px 0 3px}
-#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%;text-align:center}
+#toast{position:fixed;z-index:50;left:50%;top:14px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%;text-align:center}
 #toast.show{opacity:1}
 #zoomCtl{position:absolute;right:10px;top:10px;display:flex;align-items:center;gap:4px;background:#0009;border-radius:9px;padding:4px}
 #zoomCtl button{padding:3px 9px;font-size:15px;line-height:1.2}
 #zoomLbl{min-width:46px;text-align:center;font-size:13px;color:#cfe0ff}
 #viewHint{position:absolute;left:10px;bottom:8px;font-size:11.5px;color:#8a97a8;background:#0007;padding:3px 8px;border-radius:6px;pointer-events:none}
 #modal,#dlg{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:10;padding:12px}
-#dlg{z-index:20}
+#dlg{z-index:40}
 #modal.hidden,#dlg.hidden{display:none}
 #modal .mbox,#dlg .mbox{background:#1d2530;border:1px solid #34414f;border-radius:14px;padding:26px 34px;text-align:center;min-width:min(340px,100%);max-width:520px}
 .dmsg{font-size:14.5px;line-height:1.6;margin:0 0 14px;color:#cdd6e2}
@@ -89,30 +98,104 @@ header{flex-wrap:wrap;row-gap:6px}
 .quick button.primary{width:100%;padding:8px;margin:6px 0 2px}
 .chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#cdd6e2;margin:6px 0 2px;cursor:pointer}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;margin-right:3px}
+#dlg .mbox.wide{max-width:680px;width:100%;text-align:left;max-height:88vh;overflow-y:auto}
+#dlg input.tin{display:block;width:100%;margin:6px 0;padding:10px 12px;font:inherit;font-size:15px;background:#141920;color:#e8ecf2;border:1px solid #3a4656;border-radius:9px}
+#dlg input.tin:focus{outline:none;border-color:#5b9bff}
+.rankbtn{white-space:nowrap;font-weight:700;border-radius:999px;padding:4px 12px}
+.pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+.pgrid div{background:#212a35;border-radius:9px;padding:8px 4px;text-align:center;font-size:11.5px;color:#9fb0c4}
+.pgrid b{display:block;font-size:17px;color:#fff;margin-bottom:2px}
+.achs{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
+.ach{display:flex;gap:8px;align-items:center;background:#212a35;border-radius:9px;padding:6px 8px;border:1px solid #ffd16644}
+.ach span{font-size:22px}.ach b{display:block;font-size:12.5px}.ach small{color:#9fb0c4;font-size:11px}
+.ach.off{opacity:.38;filter:grayscale(1);border-color:transparent}
+.rtab{width:100%;border-collapse:collapse;font-size:12.5px}
+.rtab th{color:#8a97a8;font-weight:600}
+.rtab td,.rtab th{padding:4px 6px;border-bottom:1px solid #2c3542;text-align:left}
+.rtab tr.cur td{background:#2a3a55;font-weight:700}
+.rankup{border:2px solid;animation:tglow 1.6s ease-in-out infinite}
+@media (max-width:560px){.pgrid{grid-template-columns:repeat(2,1fr)}}
+#dlg .mbox.login{width:100%;max-width:400px;padding:22px 26px}
+.ltabs{display:flex;margin:-4px 0 12px;border-bottom:1px solid #34414f}
+#dlg .ltab{flex:1;border:none;border-radius:0;background:none;padding:10px;font-size:17px;font-weight:800;color:#7f8ea2;border-bottom:3px solid transparent;margin-bottom:-1px}
+#dlg .ltab.on{color:#fff;border-bottom-color:#ffc83d}
+#dlg .ltab:hover:not(.on){color:#cdd6e2;background:none}
+.lmsg{min-height:20px;margin:6px 0;font-size:13px;color:#ffb36b}
+#dlg .lgo{width:100%;padding:12px;font-size:16px;margin-top:4px}
+.lalt{margin-top:10px;font-size:13px;color:#9fb0c4}.lalt a{color:#8fb6ff;cursor:pointer;text-decoration:underline}
+.gl{text-align:left;line-height:1.75;padding-left:20px;margin:6px 0;color:#dfe6ef}
+.gu{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;text-align:left}
+.gu div{background:#212a35;border-radius:9px;padding:6px 8px;display:grid;grid-template-columns:30px 1fr;column-gap:6px;align-items:center}
+.gu svg{grid-row:span 2}.gu small{grid-column:2;color:#9fb0c4;font-size:11.5px}
+.gdots{display:flex;justify-content:center;gap:6px;margin:12px 0 4px}.gdots i{width:8px;height:8px;border-radius:50%;background:#3a4656}.gdots i.on{background:#ffc83d}
+/* ===== 첫 화면 ===== */
+#title{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:6vh 16px 5vh;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 30%,#2a3b57 0%,#141b26 55%,#0a0d12 100%)}
+#title.hidden{display:none}
+#titleCv{position:absolute;inset:0;width:100%;height:100%}
+.tTop,.tBottom{position:relative;z-index:1;text-align:center}
+.tCrown{width:clamp(64px,8vw,100px);display:block;margin:0 auto 4px;filter:drop-shadow(0 4px 18px #ffb02088);animation:tbob 3.2s ease-in-out infinite}
+@keyframes tbob{50%{transform:translateY(-9px) rotate(-2deg)}}
+.tName{margin:0;font-size:clamp(56px,11vw,132px);font-weight:900;letter-spacing:-3px;line-height:1.02;
+  background:linear-gradient(90deg,#5fa8ff 0%,#dfeaff 46%,#ffe1dc 54%,#ff6f5e 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 8px 26px #000a)}
+.tSub{letter-spacing:.7em;color:#ffd34d;font-weight:800;margin:10px 0 0 .7em;font-size:clamp(12px,1.6vw,16px)}
+.tTag{color:#b9c6d8;margin-top:12px;font-size:clamp(13px,1.8vw,17px)}
+.tBottom{display:flex;flex-direction:column;align-items:center;gap:11px}
+#title .tBtn{min-width:270px;padding:15px 34px;font-size:20px;font-weight:900;border-radius:999px;border:none;color:#2a1a00;letter-spacing:1px;
+  background:linear-gradient(180deg,#ffe07a,#f0a020);box-shadow:0 10px 34px #f0a02066,inset 0 -3px 0 #0002;transition:transform .15s,box-shadow .15s;animation:tglow 2.4s ease-in-out infinite}
+#title .tBtn:hover:not(:disabled){background:linear-gradient(180deg,#fff0a8,#f5b030);transform:translateY(-2px) scale(1.04)}
+@keyframes tglow{50%{box-shadow:0 10px 44px #f0a020aa,inset 0 -3px 0 #0002}}
+#title .tBtn2{background:#ffffff12;color:#e8ecf2;border:1px solid #ffffff33;border-radius:999px;padding:9px 24px;font-size:14px}
+#title .tBtn2:hover:not(:disabled){background:#ffffff24}
+.tInfo{font-size:13.5px;color:#dfe8f5;background:#0007;padding:6px 16px;border-radius:999px;border:1px solid #ffffff1a}
+.tModes{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+#title .tMode{width:190px;padding:16px 12px;border-radius:16px;background:#162031d9;border:1px solid #3b4d68;color:#e8ecf2;text-align:center;transition:transform .15s,border-color .15s}
+#title .tMode .ic{font-size:30px}
+#title .tMode b{display:block;font-size:18px;margin:6px 0 3px}
+#title .tMode span{font-size:12.5px;color:#9fb0c4}
+#title .tMode:hover:not(:disabled){border-color:#ffd34d;transform:translateY(-3px);background:#1c2a40}
+.tFoot{font-size:11.5px;color:#6b7788}
+.tFoot a{color:#8fb6ff}
 </style>
 </head>
 <body>
 <div id="app">
   <header>
+    <button id="homeBtn" title="첫 화면으로">🏠</button>
     <div class="title">도형 <span>전쟁</span></div>
+    <button id="rankBtn" class="rankbtn" title="내 프로필 · 랭크 · 전적"></button>
     <div class="steps" id="steps"></div>
     <div class="stat">스테이지 <b id="stageLbl">1</b></div>
     <div class="stat">💰 <b id="moneyLbl">0</b>원</div>
     <span id="saveLbl" class="savelbl"></span>
-    <button id="exportBtn" title="지금 진도를 파일로 내려받아 보관합니다">💾 저장 파일</button>
-    <button id="importBtn" title="저장 파일을 골라 진도를 불러옵니다">📂 불러오기</button><input type="file" id="importFile" accept=".json,application/json" hidden>
+    <button id="exportBtn" title="지금 진도를 파일로 내려받아 보관합니다">💾 저장</button>
+    <button id="importBtn" title="저장 파일을 골라 진도를 불러옵니다">📂 열기</button><input type="file" id="importFile" accept=".json,application/json" hidden>
+    <button id="helpBtn" title="설명서">❓</button>
     <button id="sndBtn" title="효과음 켜기/끄기">🔊</button>
     <button id="resetBtn">새 게임</button>
   </header>
   <main>
     <aside id="panel"></aside>
     <div id="fieldWrap"><canvas id="cv"></canvas><div id="toast"></div>
+      <button id="panelTog" title="옆 패널 닫기 (단축키 Tab)">◀</button>
       <div id="zoomCtl"><button data-z="out" title="축소">－</button><span id="zoomLbl">100%</span><button data-z="in" title="확대">＋</button><button data-z="fit" title="전체 보기">전체</button></div>
       <div id="viewHint">마우스 휠: 확대/축소 · 우클릭/휠클릭 드래그 또는 스페이스+드래그: 화면 이동</div></div>
   </main>
 </div>
 <div id="modal" class="hidden"></div>
 <div id="dlg" class="hidden"><div class="mbox"></div></div>
+<div id="title">
+  <canvas id="titleCv"></canvas>
+  <div class="tTop">
+    <svg class="tCrown" viewBox="0 0 100 80"><path d="M8 66 L4 18 L30 42 L50 8 L70 42 L96 18 L92 66 Z" fill="#ffc83d" stroke="#9a5b00" stroke-width="4" stroke-linejoin="round"/>
+      <rect x="8" y="60" width="84" height="12" rx="2" fill="#ffe07a" stroke="#9a5b00" stroke-width="4"/>
+      <circle cx="4" cy="18" r="6" fill="#ff6f5e" stroke="#9a5b00" stroke-width="3"/><circle cx="50" cy="8" r="6" fill="#5fa8ff" stroke="#9a5b00" stroke-width="3"/><circle cx="96" cy="18" r="6" fill="#ff6f5e" stroke="#9a5b00" stroke-width="3"/></svg>
+    <h1 class="tName">도형 전쟁</h1>
+    <div class="tSub">SHAPE WAR</div>
+    <div class="tTag">도형 군대를 모으고, 진을 치고, 적의 왕관을 부숴라!</div>
+  </div>
+  <div class="tBottom" id="tBottom"></div>
+</div>
 <script>
 'use strict';
 // ================= 데이터 =================
@@ -127,9 +210,31 @@ const TYPES = {
 };
 const ORDER = ['inf','tank','archer','cav','ninja','cat','hex'];
 const FRONT = ['hex','tank','inf','cav','ninja','archer','cat'];
+// 병종 잠금 해제: 스테이지 1은 보병만, 2부터 한 스테이지마다 모집 목록 순서대로 하나씩 (2 탱커 → 3 궁수 → 4 기병 → 5 닌자 → 6 투척기 → 7 대방패)
+const unlockAt=t=>ORDER.indexOf(t)+1;
+const isUnlocked=(t,st=S.stage)=>st>=unlockAt(t);
 const SYM = {inf:'●',tank:'■',archer:'▲',cav:'◆',ninja:'★',cat:'⬟',hex:'⬢'};
 const SPEED = 0.9;           // 이동속도 1 = 초당 0.9칸
-const TIME_LIMIT = 300;      // 전투 제한 시간(초)
+const TIME_SCALE = 2;        // 1배속 = 예전 2배속. 화면 시계 1초 = 시뮬레이션 2초 (2·4·8배속이면 시계·제한 시간도 그만큼 빨리 감)
+const TIME_LIMIT = 300;      // 전투 제한 시간(화면 시계 기준 초)
+const CROWN = 5;             // 왕관 크기(칸)
+const bclock=()=>B?B.time/TIME_SCALE:0;   // 화면에 보이는 전투 시간(초)
+// ================= 랭크 (도달한 스테이지로 정함) =================
+// 순서 정정: 플래티넘은 골드 바로 다음(보석 등급 앞). 추가: 아이언(맨 아래), 마스터·그랜드마스터(다이아와 레전드 사이), 챌린저(레전드 위)
+// 스테이지는 300까지. 랭크는 도달한 스테이지로 정해지고, 300을 클리어하면 챌린저
+const MAX_STAGE=300;
+const RANKS=[['아이언',8,'#9aa3ad','⚙️',800],['브론즈',15,'#cd8a4f','🥉',1200],['실버',40,'#c7d0da','🥈',1800],['골드',60,'#f2c14e','🥇',2500],
+  ['플래티넘',90,'#56d6c4','💠',3200],['사파이어',120,'#4f8ff0','🔷',4000],['에메랄드',150,'#33c47a','❇️',4800],['루비',190,'#e8406a','♦️',5600],
+  ['다이아',230,'#9ad9ff','💎',6500],['마스터',260,'#b57bff','🔮',7500],['그랜드마스터',280,'#ff6b5b','🔥',8500],['레전드',300,'#ffb020','🌟',10000],
+  ['챌린저',Infinity,'#ffe066','🏆',12000]].map(([name,max,color,icon,crown],i)=>({i,name,max,color,icon,crown}));
+const rankSt=()=>S.clear?MAX_STAGE+1:S.stage;   // 랭크 계산용 스테이지 (전체 클리어 = 301)
+const PRESET_SLOTS=[1,2,3,4,5,6,7,8,9,10,11,12,15];   // 랭크별 부대 저장 슬롯 수
+function rankOf(stage){
+  let lo=1;for(const r of RANKS){if(stage<=r.max){const n=r.max-lo+1;let div='';
+      if(isFinite(r.max)&&n>=3)div=['III','II','I'][Math.min(2,Math.floor((stage-lo)*3/n))];
+      return Object.assign({},r,{lo,div,label:r.name+(div?' '+div:''),next:RANKS[r.i+1]||null,slots:PRESET_SLOTS[r.i]})}
+    lo=r.max+1}
+}
 const BLUE='#3b7ddd', BLUE_S='#1b4796', RED='#e0483e', RED_S='#8f1f18';
 const T_GRASS=0,T_LAKE=1,T_WALL=2,T_CASTLE=3,T_FOREST=4,T_MUD=5,T_RUBBLE=6;
 const TCOL={1:'#6aaed8',2:'#55595f',3:'#9a8a74',4:'#5d9a4f',5:'#8f7350',6:'#b9ad97'};
@@ -150,15 +255,19 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show'
 let S, F=null, B=null, selSquad=0, selCamp=0, editMode='squad', showRange=false, drag=null, hover=null;
 const mkSquad=()=>({comp:zero(),cols:1,x:0,y:0,placed:false,flags:[],priority:'none',after:'charge'});
 const mkCamp=()=>({n:0,cols:3,x:0,y:0,placed:false});
-const CAMP_PACK=5,CAMP_PRICE=2,CAMP_GAP=5;   // 진: 5칸에 2원, 적 진영·상대 진에서 5칸 이상 떨어져야 함
-function newGame(){S={stage:1,money:25,army:zero(),squads:[mkSquad(),mkSquad()],campCells:0,camps:[mkCamp()],step:1,fieldCols:null,best:{},sd:null,lossStreak:0,autoJoin:true};F=null;B=null;selSquad=0;selCamp=0}
+const CAMP_PACK=5,CAMP_PRICE=2,CAMP_GAP=5,CAMP_UNLOCK=10;
+const campUnlocked=(st=S.stage)=>st>=CAMP_UNLOCK;   // 진은 스테이지 10부터 (적도 마찬가지)   // 진: 5칸에 2원, 적 진영·상대 진에서 5칸 이상 떨어져야 함
+const mkRec=()=>({w:0,l:0,crowns:0,stars:0,streak:0,best:0,fast:0,list:[]});
+function newGame(){S={stage:1,money:25,army:zero(),squads:[mkSquad(),mkSquad()],campCells:0,camps:[mkCamp()],step:1,fieldCols:null,best:{},sd:null,lossStreak:0,autoJoin:true,
+  rec:mkRec(),ach:{},presets:[],daily:{last:'',streak:0},pvp:{pts:1000,w:0,l:0},clear:false};F=null;B=null;selSquad=0;selCamp=0}
 // ---- 저장: 이 브라우저에 자동 저장(localStorage) + 저장 파일 내보내기/불러오기 ----
-const SAVE_FIELDS=['stage','money','army','squads','campCells','camps','fieldCols','best','sd','lossStreak','autoJoin'];
+const SAVE_FIELDS=['stage','money','army','squads','campCells','camps','fieldCols','best','sd','lossStreak','autoJoin','rec','ach','presets','daily','pvp','clear'];
+let SAVE_KEY=KEY;   // 게스트: KEY, 로그인하면 계정마다 따로
 let storageOK=false;
 function checkStorage(){try{const k=KEY+'.test';localStorage.setItem(k,'1');localStorage.removeItem(k);storageOK=true}catch(e){storageOK=false}}
 let savedAt=0;   // 마지막 저장 시각(ms) — 계정 저장과 이 브라우저 저장 중 최신 것을 고를 때 씀
 function saveData(){const d={};SAVE_FIELDS.forEach(k=>d[k]=S[k]);d.savedAt=savedAt;return d}
-function save(){savedAt=Date.now();if(storageOK){try{localStorage.setItem(KEY,JSON.stringify(saveData()))}catch(e){storageOK=false}}cloudQueue();updateSaveLbl()}
+function save(){savedAt=Date.now();if(storageOK){try{localStorage.setItem(SAVE_KEY,JSON.stringify(saveData()))}catch(e){storageOK=false}}cloudQueue();updateSaveLbl()}
 // ---- 계정 저장(공유 페이지에서만): 로그인한 사람마다 자기 진도가 계정에 저장되어 다른 기기에서도 이어짐 ----
 const CLOUD={db:null,ref:null,ok:false,busy:false,dirty:false,timer:0};
 function cloudQueue(){if(!CLOUD.ref)return;CLOUD.dirty=true;clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(cloudFlush,1200)}
@@ -195,17 +304,21 @@ function applySave(d){
   S.squads=(Array.isArray(S.squads)&&S.squads.length?S.squads:[mkSquad()]).map(q=>Object.assign(mkSquad(),q,{comp:Object.assign(zero(),q.comp)}));
   S.camps=(Array.isArray(S.camps)&&S.camps.length?S.camps:[mkCamp()]).map(c=>Object.assign(mkCamp(),c));
   if(typeof S.autoJoin!=='boolean')S.autoJoin=true;
+  S.clear=!!S.clear;if(S.stage>MAX_STAGE){S.stage=MAX_STAGE;S.clear=true;S.sd=null}   // 300 넘는 옛 저장 → 전체 클리어로
+  S.rec=Object.assign(mkRec(),S.rec);if(!Array.isArray(S.rec.list))S.rec.list=[];
+  S.ach=S.ach&&typeof S.ach==='object'?S.ach:{};S.presets=Array.isArray(S.presets)?S.presets:[];
+  S.daily=Object.assign({last:'',streak:0},S.daily);S.pvp=Object.assign({pts:1000,w:0,l:0},S.pvp);
   return true;
 }
 let localStamp=0,touched=false;   // 이 브라우저에서 불러온 진도의 저장 시각 / 이번 방문에 조작했는지
-function load(){checkStorage();try{const d=storageOK&&JSON.parse(localStorage.getItem(KEY));if(d&&applySave(d)){localStamp=d.savedAt||0;return}}catch(e){}newGame()}
+function load(){checkStorage();try{const d=storageOK&&JSON.parse(localStorage.getItem(SAVE_KEY));if(d&&applySave(d)){localStamp=d.savedAt||0;return}}catch(e){}newGame()}
 function updateSaveLbl(){const el=$('#saveLbl');if(!el)return;
   if(CLOUD.ref&&CLOUD.ok){el.textContent='☁ 계정에 자동 저장';el.className='savelbl';el.title='진도가 내 Claude 계정에 자동으로 저장됩니다. 다른 기기에서 이 페이지를 열어도 이어서 할 수 있어요.'}
   else if(storageOK){el.textContent='✓ 이 브라우저에 자동 저장';el.className='savelbl';el.title='진도가 이 브라우저에 자동으로 저장됩니다. 같은 브라우저로 다시 열면 이어서 할 수 있어요. 다른 기기로 옮기려면 💾 저장 파일을 쓰세요.'}
   else{el.textContent='⚠ 자동 저장 안 됨';el.className='savelbl bad';el.title='이 창에서는 진도를 자동 저장할 수 없습니다. 💾 저장 파일로 진도를 내려받아 두었다가 📂 불러오기로 이어서 하세요.'}}
 // ---- 페이지 안 대화상자 (공유 페이지에서는 브라우저 confirm 창이 막혀 있어서 직접 만듦) ----
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function dialog(html,onClick){const d=$('#dlg');d.querySelector('.mbox').innerHTML=html;d.classList.remove('hidden');
+function dialog(html,onClick,cls=''){const d=$('#dlg'),m=d.querySelector('.mbox');m.className='mbox '+cls;m.innerHTML=html;d.classList.remove('hidden');
   d.onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;if(onClick(b.dataset.r,d)!==false){d.classList.add('hidden');d.onclick=null}}}
 function ask(msg,okLabel='확인'){return new Promise(res=>dialog(`<p class="dmsg">${msg}</p><div class="row" style="justify-content:center"><button data-r="no">취소</button><button class="primary" data-r="ok">${okLabel}</button></div>`,r=>res(r==='ok')))}
 let DL=null;   // 공유 페이지의 내려받기 기능
@@ -289,8 +402,8 @@ function enemyScale(stage){
   return{r,rng};
 }
 function enemyArmy(stage,army,money){
-  const {r,rng}=enemyScale(stage);
-  const unlock=['inf','tank','archer','cav','cat','ninja','hex'].slice(0,Math.min(7,stage));
+  let {r,rng}=enemyScale(stage);if(isBoss(stage))r*=1.15;   // 보스 스테이지: 15% 더 강함
+  const unlock=ORDER.filter(t=>isUnlocked(t,stage));
   // 지금 가진 병사 + 가진 돈을 모두 썼을 때의 예상 병력 (같은 평균 가격으로 산다고 가정)
   const aN=sumc(army),aV=ORDER.reduce((s,t)=>s+army[t]*TYPES[t].cost,0),avg=aN?aV/aN:1;
   const pN=aN+money/avg,pV=aV+money;
@@ -347,7 +460,8 @@ const blockT=t=>t===T_LAKE||t===T_WALL||t===T_CASTLE;
 function ensureStage(){
   if(!S.sd||S.sd.stage!==S.stage){
     const ecomp=enemyArmy(S.stage,S.army,S.money),eN=sumc(ecomp);
-    const cols=Math.max(44+(S.stage-1)*4,Math.round(Math.sqrt(eN*2)*7.5));
+    // 전쟁터 크기: 150칸까지만 커짐 (너무 넓으면 행군만 길어짐). 병사가 아주 많으면 배치할 자리만큼은 확보
+    const cols=Math.max(Math.min(150,Math.max(44+(S.stage-1)*4,Math.round(Math.sqrt(eN*2)*7.5))),Math.round(Math.sqrt(eN)*5));
     S.sd={stage:S.stage,cols,ecomp,enemyCamps:null,enemySquads:null};
   }
   buildField();save();
@@ -358,7 +472,7 @@ function buildField(){
   F={cols,rows,stage:S.stage,T:new Uint8Array(N),cid:new Int16Array(N).fill(-1),castles:[],flow:new Map(),
      zoneP:[0,Math.floor(cols*0.28)],zoneE:[Math.ceil(cols*0.72),cols],ecomp:sd.ecomp,dirty:true,
      enemyCamps:[],enemySquads:[],campMap:[new Int16Array(N).fill(-1),new Int16Array(N).fill(-1)],campNear:[new Uint8Array(N),new Uint8Array(N)]};
-  genTerrain();
+  genTerrain();placeCrowns();
   if(sd.enemyCamps){F.enemyCamps=sd.enemyCamps;rebuildCampMaps(1)}
   // 우리 진: 이전 스테이지의 진 보존 (크기 비율 맞추고, 안 맞으면 근처로 옮기거나 해제)
   const keep=S.camps.map(c=>c.placed&&c.n>0);
@@ -368,9 +482,11 @@ function buildField(){
   if(!sd.enemyCamps){genEnemyCamps();sd.enemyCamps=F.enemyCamps}
   if(!sd.enemySquads){F.enemySquads=makeEnemySquads(sd.ecomp,S.stage);deployEnemy(F.enemySquads);sd.enemySquads=F.enemySquads}
   else F.enemySquads=sd.enemySquads;
+  // 왕관 자리와 겹치는 (예전에 짠) 적 분대만 다시 배치
+  if(F.enemySquads.some((q,i)=>q.placed&&!validPlace(q,q.x,q.y,1,i))){F.enemySquads.forEach((q,i)=>{if(q.placed&&!validPlace(q,q.x,q.y,1,i))q.placed=false});deploySmart(F.enemySquads,1,true)}
   S.squads.forEach((q,i)=>{
     if(k!==1){q.x=snap(q.x*k);q.y=snap(q.y*k);q.flags=q.flags.map(f=>({x:clamp(f.x*k,0.5,cols-0.5),y:clamp(f.y*k,0.5,rows-0.5)}))}
-    if(q.placed&&(sumc(q.comp)===0||!validPlace(q,q.x,q.y,0,i)))q.placed=false;
+    if(q.placed&&(sumc(q.comp)===0||!validPlace(q,q.x,q.y,0,i))){if(!sumc(q.comp)||!relocateNear(q,i))q.placed=false}
   });
   S.fieldCols=cols;
   if(V.wx!==null&&k!==1){V.wx*=k;V.wy*=k}
@@ -423,8 +539,19 @@ function applyFeature(kind,rng){
     const id=F.castles.length,cells=[];
     for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++){const i=x+y*cols;T[i]=T_CASTLE;F.cid[i]=id;cells.push(i)}
     const hp=200+S.stage*40;
-    F.castles.push({id,hp,maxHp:hp,cells,alive:true,x0,y0,x1:x0+w,y1:y0+h,flash:0});
+    F.castles.push({id,side:1,hp,maxHp:hp,cells,alive:true,x0,y0,x1:x0+w,y1:y0+h,flash:0});
   }
+}
+// 왕관: 전쟁터 양 끝 가운데의 5×5. 공격은 하지 않고, 부서지면 그 편이 짐
+// 체력: 랭크마다 다름 (스테이지 모드는 양쪽 다 내 랭크 기준)
+function crownHp(stage){return rankOf(stage).crown}
+function placeCrowns(){
+  const {cols,rows,T}=F,y0=Math.floor(rows/2-CROWN/2),hp=crownHp(S.clear&&F.stage>=MAX_STAGE?MAX_STAGE+1:F.stage);
+  F.crowns=[];
+  for(const s of [0,1]){const x0=s?cols-CROWN:0,id=F.castles.length,cells=[];
+    for(let y=y0;y<y0+CROWN;y++)for(let x=x0;x<x0+CROWN;x++){const i=x+y*cols;T[i]=T_CASTLE;F.cid[i]=id;cells.push(i)}
+    const k={id,side:s,crown:true,hp,maxHp:hp,cells,alive:true,x0,y0,x1:x0+CROWN,y1:y0+CROWN,flash:0};
+    F.castles.push(k);F.crowns[s]=k}
 }
 function connected(){
   const {cols,rows}=F,seen=new Uint8Array(cols*rows),q=[];
@@ -472,7 +599,7 @@ function hitCamp(p){const x=Math.floor(p.x),y=Math.floor(p.y);if(x<0||y<0||x>=F.
 // 적 진: 스테이지 3부터, 적 진영 바로 앞에 (우리 진 주변 5칸은 피함)
 function genEnemyCamps(){
   F.enemyCamps=[];
-  if(S.stage>=3){
+  if(campUnlocked()){
     const rng=mulberry32(S.stage*331+5),packs=Math.min(12,1+Math.floor(S.stage/2)),total=packs*CAMP_PACK,groups=total>15?2:1,b=campBand(1);
     for(let g=0;g<groups;g++){
       const c={n:Math.round(total/groups),cols:3+Math.floor(rng()*3),x:0,y:0,placed:false},d=campDims(c);
@@ -695,6 +822,10 @@ function renderTerrain(){
   }
   for(const k of F.castles){if(!k.alive)continue;
     const X=k.x0*c,Y=k.y0*c,W=(k.x1-k.x0)*c,H=(k.y1-k.y0)*c;
+    if(k.crown){   // 왕관: 팀 색 받침 + 왕관 그림
+      tctx.fillStyle=k.side?'#f7d6d2':'#d6e4f8';tctx.fillRect(X,Y,W,H);
+      const lw=Math.max(1.5,c*0.2);tctx.strokeStyle=k.side?RED_S:BLUE_S;tctx.lineWidth=lw;tctx.strokeRect(X+lw/2,Y+lw/2,W-lw,H-lw);
+      crownIcon(tctx,X+W/2,Y+H/2+c*0.1,W*0.8,k.side?RED:BLUE,k.side?RED_S:BLUE_S);continue}
     tctx.strokeStyle='#4d4336';tctx.lineWidth=Math.max(2,c*0.25);tctx.strokeRect(X,Y,W,H);
     tctx.fillStyle='#6d604f';for(let x=k.x0;x<k.x1;x++){tctx.fillRect(x*c+c*0.15,Y-c*0.35,c*0.5,c*0.35);tctx.fillRect(x*c+c*0.15,Y+H,c*0.5,c*0.35)}
     tctx.fillStyle='#4d4336';tctx.fillRect(X+W/2-c*0.08,Y+H/2-c*1.2,c*0.16,c*1.2);
@@ -703,6 +834,15 @@ function renderTerrain(){
   if(c>=8){tctx.strokeStyle='rgba(0,0,0,0.06)';tctx.lineWidth=1;tctx.beginPath();
     for(let x=0;x<=cols;x++){tctx.moveTo(x*c,0);tctx.lineTo(x*c,rows*c)}for(let y=0;y<=rows;y++){tctx.moveTo(0,y*c);tctx.lineTo(cols*c,y*c)}tctx.stroke()}
   F.dirty=false;
+}
+// 왕관 그림 (가로 s 크기, 가운데 cx,cy)
+function crownIcon(g,cx,cy,s,fill,stroke){
+  if(!(s>3))return;   // 화면이 아직 준비 안 됐을 때(크기 0 이하) 그리지 않음
+  const p=[[-.42,.3],[-.46,-.24],[-.2,.02],[0,-.36],[.2,.02],[.46,-.24],[.42,.3]];
+  g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(cx+x*s,cy+y*s):g.moveTo(cx+x*s,cy+y*s));g.closePath();
+  g.fillStyle=fill;g.fill();g.lineWidth=Math.max(1,s*0.04);g.lineJoin='round';g.strokeStyle=stroke;g.stroke();
+  g.fillStyle='#ffd34d';g.fillRect(cx-.42*s,cy+.16*s,.84*s,.11*s);g.strokeRect(cx-.42*s,cy+.16*s,.84*s,.11*s);
+  for(const [x,y] of [[-.46,-.24],[0,-.36],[.46,-.24]]){g.beginPath();g.arc(cx+x*s,cy+y*s,s*.065,0,7);g.fill();g.stroke()}
 }
 const SX=x=>L.ox+x*L.cell, SY=y=>L.oy+y*L.cell;
 function drawFlag(x,y,label,color,alpha=1,big=false){
@@ -736,8 +876,11 @@ function draw(){
   }
   drawCamps();
   // 성 체력
-  for(const k of F.castles){if(!k.alive)continue;const hp=B?k.hp:k.maxHp,X=SX(k.x0),W=(k.x1-k.x0)*c,Y=SY(k.y0)-Math.max(8,c*0.9);
-    ctx.fillStyle='#000a';ctx.fillRect(X,Y,W,5);ctx.fillStyle=k.flash>0?'#fff':'#ffb347';ctx.fillRect(X,Y,W*hp/k.maxHp,5)}
+  for(const k of F.castles){if(!k.alive)continue;const hp=B?k.hp:k.maxHp,X=SX(k.x0),W=(k.x1-k.x0)*c,bh=k.crown?7:5,Y=SY(k.y0)-Math.max(bh+3,c*0.9);
+    if(k.crown&&k.flash>0){ctx.fillStyle='rgba(255,255,255,0.45)';ctx.fillRect(X,SY(k.y0),W,(k.y1-k.y0)*c)}
+    ctx.fillStyle='#000a';ctx.fillRect(X,Y,W,bh);ctx.fillStyle=k.flash>0?'#fff':k.crown?(k.side?'#ff6a5a':'#5b9bff'):'#ffb347';ctx.fillRect(X,Y,W*hp/k.maxHp,bh);
+    if(k.crown){const fs=Math.max(10,Math.min(14,c*0.9));ctx.font=`bold ${fs}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='bottom';
+      ctx.lineWidth=3;ctx.strokeStyle='#000a';const tx=clamp(X+W/2,fs*2,L.W-fs*2),txt='👑 '+Math.ceil(hp);ctx.strokeText(txt,tx,Y-2);ctx.fillStyle='#fff';ctx.fillText(txt,tx,Y-2)}}
   if(S.step<4)drawPrep();else drawBattle();
 }
 function drawCamps(){
@@ -843,7 +986,7 @@ function startBattle(){
   buildField();   // 성·지형을 원래 상태로
   const act2=S.squads.map((s,i)=>({s,i})).filter(o=>o.s.placed&&sumc(o.s.comp)>0);
   planEnemy(act2.map(o=>o.s));
-  B={units:[],proj:[],fx:[],time:0,speed:B?B.speed:1,paused:false,squads:[],over:false,side:[[],[]],uid:0};
+  B={units:[],proj:[],fx:[],time:0,speed:B?B.speed:1,paused:false,squads:[],over:false,side:[[],[]],uid:0,alive:[1,1]};
   const mk=(sq,side,label)=>{
     const fm=formation(sq.comp,sq.cols,side?-1:1);
     const bs={side,label,flags:sq.flags.map(f=>({x:f.x,y:f.y})),cur:null,after:sq.after||'charge',priority:sq.priority||'none',units:[],stuck:0,best:1e9,march:1,src:sq};
@@ -905,21 +1048,23 @@ function canHit(u,e){
   if((u.d.ranged||u.type==='hex')&&!los(u.x,u.y,e.x,e.y))return false;
   return true;
 }
-function castleTarget(u){
-  if(u.side!==0)return null;let best=null,bd=1e9;
-  for(const k of F.castles){if(!k.alive)continue;const px=clamp(u.x,k.x0,k.x1),py=clamp(u.y,k.y0,k.y1),d=Math.hypot(u.x-px,u.y-py);
+// 탐지 거리 안의 상대편 성/왕관. kind: 'crown' 왕관만, 'castle' 성만, 없으면 둘 다
+function castleTarget(u,kind){
+  let best=null,bd=1e9;
+  for(const k of F.castles){if(!k.alive||k.side===u.side)continue;if(kind&&(kind==='crown')!==!!k.crown)continue;const px=clamp(u.x,k.x0,k.x1),py=clamp(u.y,k.y0,k.y1),d=Math.hypot(u.x-px,u.y-py);
     if(d>u.d.detect||d>=bd)continue;if(u.d.ranged&&!los(u.x,u.y,px,py,k.id))continue;bd=d;best={castle:k}}
   return best;
 }
 function pickTarget(u,exclude){
   const d=u.d;if(d.ranged&&inT(u,T_FOREST))return null;
   const pr=u.sq.priority,ninja=u.type==='ninja';
-  if(pr==='castle'){const c=castleTarget(u);if(c)return c}
+  if(pr==='castle'||pr==='crown'){const c=castleTarget(u,pr);if(c)return c}
+  if(!B.alive[1-u.side])return castleTarget(u,'crown');   // 상대 군대가 전멸 → 왕관만 노림
   let best=null,bd=1e9,bp=null,bpd=1e9;
   for(const e of B.side[1-u.side]){if(!e.alive||e===exclude)continue;
     const dist=Math.hypot(e.x-u.x,e.y-u.y);if(dist>d.detect+e.r)continue;
     let dd=dist;if(d.minRange&&dist<d.minRange)dd+=50;
-    const isP=(pr!=='none'&&pr!=='castle')?e.type===pr:(ninja&&(e.type==='archer'||e.type==='cat'));
+    const isP=(pr!=='none'&&pr!=='castle'&&pr!=='crown')?e.type===pr:(ninja&&(e.type==='archer'||e.type==='cat'));
     if(!(dd<bd||(isP&&dd<bpd)))continue;
     if(!canHit(u,e))continue;
     if(dd<bd){bd=dd;best=e}if(isP&&dd<bpd){bpd=dd;bp=e}}
@@ -937,30 +1082,35 @@ function ninjaHop(u,cur){
   const c=B.side[1-u.side].filter(e=>e.alive&&e!==cur&&Math.hypot(e.x-u.x,e.y-u.y)<6);if(!c.length)return null;
   const back=c.filter(e=>e.type==='archer'||e.type==='cat'),pool=back.length?back:c;return pool[Math.floor(Math.random()*pool.length)];
 }
-function hurt(e,dmg,ranged){
+function hurt(e,dmg,ranged,src){
   if(!e.alive)return;if(ranged&&e.d.rangedRes)dmg*=e.d.rangedRes;
+  if(src){src.sq.dmg=(src.sq.dmg||0)+Math.min(dmg,e.hp);if(e.hp<=dmg)src.sq.kills=(src.sq.kills||0)+1}
   e.hp-=dmg;e.flash=0.12;
   if(e.side===1&&e.sq.after==='hold')e.sq.after='charge';
   if(e.hp<=0){e.alive=false;B.fx.push({k:'death',x:e.x,y:e.y,t:0,T:0.5,type:e.type,side:e.side})}
 }
-function hurtCastle(k,dmg){
-  if(!k.alive)return;k.hp-=dmg;k.flash=0.12;
-  if(k.hp<=0){k.alive=false;for(const i of k.cells){F.T[i]=T_RUBBLE;F.cid[i]=-1}F.flow.clear();F.dirty=true;
-    B.fx.push({k:'ring',x:(k.x0+k.x1)/2,y:(k.y0+k.y1)/2,r0:1,r1:8,t:0,T:0.8,col:'#ffb347'});toast('🏰 적의 성이 함락되었습니다!')}
+function hurtCastle(k,dmg,src){
+  if(!k.alive)return;if(src)src.sq.dmg=(src.sq.dmg||0)+Math.min(dmg,k.hp);k.hp-=dmg;k.flash=0.12;
+  if(k.hp<=0){k.hp=0;k.alive=false;for(const i of k.cells){F.T[i]=T_RUBBLE;F.cid[i]=-1}F.flow.clear();F.dirty=true;
+    const cx=(k.x0+k.x1)/2,cy=(k.y0+k.y1)/2;
+    if(k.crown){for(let j=0;j<3;j++)B.fx.push({k:'ring',x:cx,y:cy,r0:1,r1:8+j*5,t:0,T:0.8+j*0.35,col:k.side?RED:BLUE});
+      toast(k.side?'👑 적의 왕관을 부쉈습니다!':'👑 우리 왕관이 부서졌습니다…')}
+    else{B.fx.push({k:'ring',x:cx,y:cy,r0:1,r1:8,t:0,T:0.8,col:'#ffb347'});toast('🏰 적의 성이 함락되었습니다!')}}
 }
+function goCrown(u,k,dt){moveTo(u,k.side?k.x0-0.7:k.x1+0.7,clamp(u.y,k.y0+0.5,k.y1-0.5),u.d.speed,dt)}   // 상대 왕관 앞으로
 function rectDist(k,x,y){return Math.hypot(x-clamp(x,k.x0,k.x1),y-clamp(y,k.y0,k.y1))}
 function attack(u,t,tx,ty){
   const d=u.d;
-  if(u.type==='archer'){B.proj.push({k:'arrow',side:u.side,x:u.x,y:u.y,t,tx,ty,dmg:d.atk,ang:Math.atan2(ty-u.y,tx-u.x)});return}
-  if(u.type==='cat'){const dist=Math.hypot(tx-u.x,ty-u.y);B.proj.push({k:'stone',side:u.side,sx:u.x,sy:u.y,tx,ty,x:u.x,y:u.y,h:0,t:0,T:0.4+dist/12,dmg:d.atk,spl:d.splash,top:Math.max(1.5,dist*0.22)});return}
+  if(u.type==='archer'){B.proj.push({k:'arrow',side:u.side,src:u,x:u.x,y:u.y,t,tx,ty,dmg:d.atk,ang:Math.atan2(ty-u.y,tx-u.x)});return}
+  if(u.type==='cat'){const dist=Math.hypot(tx-u.x,ty-u.y);B.proj.push({k:'stone',side:u.side,src:u,sx:u.x,sy:u.y,tx,ty,x:u.x,y:u.y,h:0,t:0,T:0.4+dist/12,dmg:d.atk,spl:d.splash,top:Math.max(1.5,dist*0.22)});return}
   if(u.type==='hex'){
-    for(const e of B.side[1-u.side])if(e.alive&&Math.hypot(e.x-u.x,e.y-u.y)<=d.aoe+e.r&&los(u.x,u.y,e.x,e.y))hurt(e,d.atk,false);
-    if(u.side===0)for(const k of F.castles)if(k.alive&&rectDist(k,u.x,u.y)<=d.aoe)hurtCastle(k,d.atk);
+    for(const e of B.side[1-u.side])if(e.alive&&Math.hypot(e.x-u.x,e.y-u.y)<=d.aoe+e.r&&los(u.x,u.y,e.x,e.y))hurt(e,d.atk,false,u);
+    for(const k of F.castles)if(k.alive&&k.side!==u.side&&rectDist(k,u.x,u.y)<=d.aoe)hurtCastle(k,d.atk,u);
     B.fx.push({k:'ring',x:u.x,y:u.y,r0:u.r,r1:d.aoe,t:0,T:0.4,col:u.side?'#ff9a8a':'#9cc4ff'});return}
   let dmg=d.atk;
   if(d.charge&&u.moved>=4){dmg*=d.charge;B.fx.push({k:'ring',x:u.x,y:u.y,r0:0.3,r1:1.4,t:0,T:0.3,col:'#ffe066'})}
   u.moved=0;
-  if(t.castle)hurtCastle(t.castle,dmg);else{hurt(t,dmg,false);B.fx.push({k:'hit',x:t.x,y:t.y,t:0,T:0.15})}
+  if(t.castle)hurtCastle(t.castle,dmg,u);else{hurt(t,dmg,false,u);B.fx.push({k:'hit',x:t.x,y:t.y,t:0,T:0.15})}
   if(u.type==='ninja'&&!t.castle){const n=ninjaHop(u,t);if(n){u.target=n;u.rt=0.6}}
 }
 function engage(u,dt){
@@ -982,9 +1132,11 @@ function think(u,dt){
   if(u.rt<=0){u.rt=0.35+Math.random()*0.15;if(!u.target||u.type!=='ninja')u.target=pickTarget(u);
     if(!u.target&&!sq.cur&&sq.after==='charge')u.gt=nearestEnemy(u)}
   if(u.target){engage(u,dt);return}
+  const ek=F.crowns[1-u.side];
+  if(!B.alive[1-u.side]){if(ek.alive)goCrown(u,ek,dt);return}   // 상대 군대 전멸 → 깃발·대기 무시하고 왕관으로
   // 깃발로 이동: 분대 전원이 깃발 지점으로 모여서 뭉침
   if(sq.cur){if(Math.hypot(u.x-sq.cur.x,u.y-sq.cur.y)>sq.inR)moveTo(u,sq.cur.x,sq.cur.y,u.type==='ninja'?u.d.speed:sq.march,dt);return}
-  if(sq.after==='charge'&&!sq.flags.length){if(u.gt&&!u.gt.alive)u.gt=nearestEnemy(u);if(u.gt)moveTo(u,u.gt.x,u.gt.y,u.d.speed,dt);return}
+  if(sq.after==='charge'&&!sq.flags.length){if(sq.priority==='crown'&&ek.alive){goCrown(u,ek,dt);return}if(u.gt&&!u.gt.alive)u.gt=nearestEnemy(u);if(u.gt)moveTo(u,u.gt.x,u.gt.y,u.d.speed,dt);return}
   // 대기: 마지막 깃발 주변에서 흩어졌으면 다시 깃발로 모임
   if(sq.rally&&Math.hypot(u.x-sq.rally.x,u.y-sq.rally.y)>sq.packR)moveTo(u,sq.rally.x,sq.rally.y,u.d.speed,dt);
 }
@@ -1028,36 +1180,53 @@ function terrainPush(u){
   u.x=clamp(u.x,r,cols-r);u.y=clamp(u.y,r,rows-r);
 }
 function stepSim(dt){
-  B.time+=dt;updSquads(dt);
+  B.time+=dt;B.alive=[0,0];for(const u of B.units)if(u.alive)B.alive[u.side]++;
+  updSquads(dt);
   for(const u of B.units)if(u.alive)think(u,dt);
   separate();for(const u of B.units)if(u.alive)terrainPush(u);
   for(const p of B.proj){
     if(p.k==='arrow'){
       if(!p.t.castle&&!p.t.alive){p.dead=true;continue}
       const gx=p.t.castle?p.tx:p.t.x,gy=p.t.castle?p.ty:p.t.y,dx=gx-p.x,dy=gy-p.y,dist=Math.hypot(dx,dy),st=16*dt;p.ang=Math.atan2(dy,dx);
-      if(dist<=st+0.1){p.dead=true;if(p.t.castle)hurtCastle(p.t.castle,p.dmg);else if(!inT(p.t,T_FOREST))hurt(p.t,p.dmg,true)}
+      if(dist<=st+0.1){p.dead=true;if(p.t.castle)hurtCastle(p.t.castle,p.dmg,p.src);else if(!inT(p.t,T_FOREST))hurt(p.t,p.dmg,true,p.src)}
       else{p.x+=dx/dist*st;p.y+=dy/dist*st}
     }else{
       p.t+=dt;const f=Math.min(1,p.t/p.T);p.x=lerp(p.sx,p.tx,f);p.y=lerp(p.sy,p.ty,f);p.h=Math.sin(Math.PI*f)*p.top;
       if(f>=1){p.dead=true;
-        for(const e of B.side[1-p.side])if(e.alive&&Math.hypot(e.x-p.tx,e.y-p.ty)<=p.spl+e.r&&!inT(e,T_FOREST))hurt(e,p.dmg,true);
-        if(p.side===0)for(const k of F.castles)if(k.alive&&rectDist(k,p.tx,p.ty)<=p.spl)hurtCastle(k,p.dmg);
+        for(const e of B.side[1-p.side])if(e.alive&&Math.hypot(e.x-p.tx,e.y-p.ty)<=p.spl+e.r&&!inT(e,T_FOREST))hurt(e,p.dmg,true,p.src);
+        for(const k of F.castles)if(k.alive&&k.side!==p.side&&rectDist(k,p.tx,p.ty)<=p.spl)hurtCastle(k,p.dmg,p.src);
         B.fx.push({k:'ring',x:p.tx,y:p.ty,r0:0.3,r1:p.spl,t:0,T:0.45,col:'#5a4a3a'})}
     }
   }
   B.proj=B.proj.filter(p=>!p.dead);
   for(const f of B.fx)f.t+=dt;B.fx=B.fx.filter(f=>f.t<f.T);
   for(const k of F.castles)if(k.flash>0)k.flash-=dt;
+  // 승패: 왕관이 부서진 편이 짐 (군대가 남아 있어도). 시간 초과·양쪽 전멸이면 왕관 체력으로 판정
   const a0=B.side[0].some(u=>u.alive),a1=B.side[1].some(u=>u.alive);
-  if(!a0||!a1||B.time>=TIME_LIMIT){B.over=true;if(B.time>=TIME_LIMIT&&a0&&a1)toast('시간 초과!');setTimeout(()=>showResult(a0&&!a1),900)}
+  if(a0!==a1&&!B.wipeMsg){B.wipeMsg=true;toast(a0?'적군 전멸! 이제 적 왕관 👑을 부수세요':'아군 전멸… 적이 우리 왕관으로 향합니다')}
+  const down=F.crowns.find(k=>!k.alive);let res=null;
+  if(down)res={win:down.side===1,why:down.side===1?'crown':'crownLost'};
+  else if(bclock()>=TIME_LIMIT||(!a0&&!a1)){res=crownJudge(bclock()>=TIME_LIMIT?'time':'draw');toast(res.why==='time'?'⏰ 시간 초과! 왕관 체력으로 판정합니다':'양쪽 모두 전멸! 왕관 체력으로 판정합니다')}
+  if(res){B.over=true;B.res=res;setTimeout(()=>showResult(res.win,res.why),900)}
+}
+// 판정: 왕관 체력(비율)이 더 많이 남은 편이 이김. 같으면 남은 병력 가치(체력 비율 반영)로
+function crownJudge(why){
+  const [k0,k1]=F.crowns,r0=k0.hp/k0.maxHp,r1=k1.hp/k1.maxHp;
+  if(Math.abs(r0-r1)>0.005)return{win:r0>r1,why,r0,r1};
+  const v=s=>B.side[s].reduce((a,u)=>a+(u.alive?u.d.cost*u.hp/u.d.hp:0),0);
+  return{win:v(0)>v(1),why,r0,r1,byArmy:true};
 }
 
 // ================= 결과 =================
-function showResult(win){
+function showResult(win,why){
   if(B.resultShown)return;B.resultShown=true;
+  const pct=r=>Math.round(r*100)+'%',R=B.res||{};
+  const whyTxt={crown:'👑 적 왕관을 부숴 승리했습니다!',crownLost:'👑 우리 왕관이 부서졌습니다',surrender:'항복했습니다',
+    time:`⏰ 시간 초과 — 왕관 체력 판정 (우리 ${pct(R.r0||0)} : 적 ${pct(R.r1||0)})${R.byArmy?' · 같아서 남은 병력으로 판정':''}`,
+    draw:`양쪽 모두 전멸 — 왕관 체력 판정 (우리 ${pct(R.r0||0)} : 적 ${pct(R.r1||0)})${R.byArmy?' · 같아서 남은 병력으로 판정':''}`}[why]||'';
   const dep=B.side[0].length,surv=B.side[0].filter(u=>u.alive).length,ratio=dep?surv/dep:0;
   const stars=win?(ratio>=0.7?3:ratio>=0.4?2:1):0;
-  const base=10+S.stage*6;let reward,detail='';
+  const base=stageBase(S.stage),prevLoss=S.lossStreak||0,boss=isBoss(S.stage);let reward,detail='';
   if(win){reward=[0,base,Math.round(base*1.5),base*2][stars];S.lossStreak=0}
   else{  // 패배 보상: 기본 + 쓰러뜨린 적 가치의 10% + 연패할수록 커지는 보너스 (★1 승리 보상의 80%까지) → 연패 탈출용
     S.lossStreak=(S.lossStreak||0)+1;
@@ -1066,42 +1235,221 @@ function showResult(win){
     reward=Math.min(cap,a+b+c);detail=`기본 ${a}원 + 처치 보상 ${b}원 + 연패 보너스 ${c}원 (${S.lossStreak}연패)${a+b+c>cap?` → 최대 ${cap}원`:''}`}
   const lost=zero();
   for(const u of B.side[0])if(!u.alive)lost[u.type]++;   // 쓰러진 병사도 다음 전투에 그대로 복귀
-  S.money+=reward;const st=S.stage;
-  if(win){S.best[st]=Math.max(S.best[st]||0,stars);S.stage++;S.squads.forEach(q=>q.flags=[])}   // 다음 스테이지로 가면 깃발 자동 제거
+  S.money+=reward;const st=S.stage,rk0=rankOf(rankSt());let allClear=false;const un0=ORDER.filter(t=>isUnlocked(t));
+  if(win){S.best[st]=Math.max(S.best[st]||0,stars);if(st<MAX_STAGE){S.stage++;S.squads.forEach(q=>q.flags=[])}else if(!S.clear){S.clear=true;allClear=true}}   // 다음 스테이지로 가면 깃발 자동 제거 · 300이 마지막   // 다음 스테이지로 가면 깃발 자동 제거
   S.squads.forEach(q=>{if(!sumc(q.comp))q.placed=false});
-  save();
+  // 전적 · MVP · 업적 · 랭크 업
+  const dur=bclock(),mvp=B.squads.filter(s=>s.side===0).sort((a,b)=>(b.dmg||0)-(a.dmg||0))[0];
+  recordBattle({mode:'stage',st,win,why,dur,dep,surv,stars,reward});
+  const got=checkAch({st,win,why,stars,dur,dep,surv,boss,prevLoss,myCrown:F.crowns[0].hp/F.crowns[0].maxHp});
+  const rk1=rankOf(rankSt()),rankUp=rk1.i>rk0.i,divUp=!rankUp&&rk1.label!==rk0.label,newT=ORDER.filter(t=>isUnlocked(t)&&!un0.includes(t)),newCamp=win&&st<CAMP_UNLOCK&&campUnlocked();
+  save();publishProfile();
   const lostTxt=ORDER.filter(t=>lost[t]).map(t=>`${SYM[t]}${TYPES[t].name} ${lost[t]}`).join(' · ')||'없음';
   const m=$('#modal');
   m.innerHTML=`<div class="mbox"><h1 class="${win?'win':'lose'}">${win?'승리!':'패배…'}</h1>
-    <div class="muted">스테이지 ${st}</div>
+    <div class="muted">스테이지 ${st} · ${Math.floor(bclock()/60)}분 ${String(Math.floor(bclock()%60)).padStart(2,'0')}초</div>${whyTxt?`<p><b>${whyTxt}</b></p>`:''}
     <div class="stars">${[1,2,3].map(i=>`<span class="${i<=stars?'on':''}">★</span>`).join('')}</div>
     <p>출전 ${dep}명 중 <b>${surv}명</b> 생존 (${Math.round(ratio*100)}%)</p>
     <p class="muted">쓰러진 병사: ${lostTxt}<br>(쓰러진 병사도 다음 전투에 모두 복귀합니다)</p>
     <p class="reward">+${reward}원</p>${detail?`<div class="muted">${detail}</div>`:''}
     <div class="legend">★★★ 70% 이상 생존 · ★★ 40% 이상 · ★ 승리</div>
-    <button class="primary big" id="contBtn">${win?'다음 스테이지 →':'다시 도전 (같은 적군)'}</button></div>`;
-  m.classList.remove('hidden');
+    ${mvp&&mvp.dmg?`<div class="box" style="margin-top:10px">🏅 <b>MVP: 분대 ${mvp.label}</b> <span class="muted">· 준 피해 ${Math.round(mvp.dmg)} · 처치 ${mvp.kills||0}</span></div>`:''}
+    ${rankUp?`<div class="box rankup" style="border-color:${rk1.color}"><div style="font-size:34px">${rk1.icon}</div><b style="color:${rk1.color};font-size:20px">랭크 업! ${rk1.label}</b><div class="muted" style="margin:2px 0 0">📦 부대 저장 슬롯 ${rk1.slots}개 · 👑 왕관 체력 ${rk1.crown}</div></div>`:divUp?`<div class="box">⬆ <b style="color:${rk1.color}">${rk1.icon} ${rk1.label}</b> 승급!</div>`:''}
+    ${newT.map(t=>`<div class="box" style="border:1px solid #5b9bff88;display:flex;gap:10px;align-items:center">${iconSVG(t,BLUE,34)}<div>🔓 <b>새 병종 해제: ${TYPES[t].name}</b> <span class="cost">${TYPES[t].cost}원</span><div class="muted" style="margin:2px 0 0">${TYPES[t].desc}</div></div></div>`).join('')}
+    ${newCamp?`<div class="box" style="border:1px solid #7fb0ee88;display:flex;gap:10px;align-items:center">${campIcon(34)}<div>🔓 <b>진 해제!</b> <span class="cost">${CAMP_PACK}칸 ${CAMP_PRICE}원</span><div class="muted" style="margin:2px 0 0">① 모집에서 진을 사서 ② 편성·배치의 "진 치기"로 가운데 땅에 설치하면 배치 구역이 넓어져요. 이제 적도 진을 쳐요.</div></div></div>`:''}
+    ${achHtml(got)}
+    ${allClear?`<div class="box rankup" style="border-color:#ffe066"><div style="font-size:34px">🏆</div><b style="color:#ffe066;font-size:20px">전체 클리어! 스테이지 ${MAX_STAGE}까지 모두 정복했어요</b><div class="muted" style="margin:2px 0 0">이제 PvP에서 실력을 겨뤄 보세요. 마지막 스테이지는 계속 다시 도전할 수 있어요.</div></div>`:''}
+    <button class="primary big" id="contBtn">${win?(st<MAX_STAGE?'다음 스테이지 →':'마지막 스테이지 다시 하기'):'다시 도전 (같은 적군)'}</button></div>`;
+  m.classList.remove('hidden');jingle(rankUp||allClear?'rank':win?'win':'lose');if(got.length&&!rankUp)setTimeout(()=>jingle('ach'),900);
   $('#contBtn').onclick=()=>{m.classList.add('hidden');B=null;S.step=1;ensureStage();renderPanel();save()};
 }
+
+// ================= 보스 스테이지 · 전적 · 업적 · 출석 =================
+const isBoss=st=>st%10===0;                               // 10, 20, 30… 스테이지는 보스
+const stageBase=st=>(10+st*6)*(isBoss(st)?2:1);           // ★1 승리 보상 (보스는 2배)
+function recordBattle(c){
+  const R=S.rec;
+  if(c.win){R.w++;R.streak++;R.best=Math.max(R.best,R.streak);R.stars+=c.stars||0;if(c.why==='crown')R.crowns++;if(!R.fast||c.dur<R.fast)R.fast=Math.round(c.dur)}
+  else{R.l++;R.streak=0}
+  R.list.unshift({d:Date.now(),m:c.mode,st:c.st,win:c.win,why:c.why,dur:Math.round(c.dur),dep:c.dep,surv:c.surv,stars:c.stars||0,rw:c.reward||0,vs:c.vs||''});
+  if(R.list.length>40)R.list.length=40;
+}
+const ACH=[
+  ['win1','🎖','첫 승리','전투에서 처음 이기기',20,()=>S.rec.w>=1],
+  ['crown10','👑','왕관 사냥꾼','적 왕관 10개 부수기',100,()=>S.rec.crowns>=10],
+  ['crown50','👑','왕관 수집가','적 왕관 50개 부수기',300,()=>S.rec.crowns>=50],
+  ['perfect','⭐','완벽한 승리','★★★로 이기기',50,c=>c&&c.stars===3],
+  ['flawless','🛡️','무손실 승리','한 명도 잃지 않고 이기기',150,c=>c&&c.win&&c.surv===c.dep],
+  ['speed','⚡','번개 작전','스테이지 5 이상에서 30초 안에 이기기',60,c=>c&&c.win&&c.dur<30&&c.st>=5],
+  ['clutch','😅','구사일생','우리 왕관 체력 10% 이하로 이기기',80,c=>c&&c.win&&c.myCrown<=0.1],
+  ['comeback','🔁','역전의 명수','3연패 뒤에 이기기',60,c=>c&&c.win&&c.prevLoss>=3],
+  ['streak5','🔥','5연승','5번 연속 이기기',80,()=>S.rec.best>=5],
+  ['streak10','🔥','10연승','10번 연속 이기기',200,()=>S.rec.best>=10],
+  ['boss','👹','보스 격파','보스 스테이지에서 이기기',150,c=>c&&c.win&&c.boss],
+  ['army100','🪖','대군','병사 100명 모으기',50,()=>sumc(S.army)>=100],
+  ['army1000','🏯','제국의 군세','병사 1000명 모으기',300,()=>sumc(S.army)>=1000],
+  ['alltypes','🧩','만능 지휘관','7개 병종을 모두 갖기',60,()=>ORDER.every(t=>S.army[t]>0)],
+  ['st11','🥈','실버 승급','스테이지 16 도달',100,()=>S.stage>=16],
+  ['st26','🥇','골드 승급','스테이지 41 도달',200,()=>S.stage>=41],
+  ['st61','🔷','보석의 세계','스테이지 91 도달 (사파이어)',400,()=>S.stage>=91],
+  ['st191','💎','다이아몬드','스테이지 191 도달',800,()=>S.stage>=191],
+  ['st201','🏆','챌린저','스테이지 300 클리어',3000,()=>S.clear],
+  ['daily7','📅','개근상','7일 연속 출석',100,()=>S.daily.streak>=7],
+  ['pvp1','🤺','첫 PvP 승리','PvP에서 이기기',100,()=>S.pvp.w>=1],
+  ['pvp10','🏟️','투기장의 강자','PvP 10승',300,()=>S.pvp.w>=10],
+].map(([id,ic,name,desc,r,ok])=>({id,ic,name,desc,r,ok}));
+function checkAch(c){const got=[];for(const a of ACH){if(S.ach[a.id])continue;let ok=false;try{ok=!!a.ok(c)}catch(e){}if(ok){S.ach[a.id]=Date.now();S.money+=a.r;got.push(a)}}return got}
+function achHtml(got){return got.length?`<div class="box" style="margin-top:8px;border:1px solid #ffd16655">${got.map(a=>`<div>🏅 업적 달성: ${a.ic} <b>${a.name}</b> <span class="cost">+${a.r}원</span></div>`).join('')}</div>`:''}
+const dayStr=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function claimDaily(){
+  const t=dayStr(new Date());if(S.daily.last===t)return;
+  S.daily.streak=S.daily.last===dayStr(new Date(Date.now()-864e5))?S.daily.streak+1:1;S.daily.last=t;
+  const k=Math.min(7,S.daily.streak),amt=Math.round((10+S.stage*3)*(1+0.15*(k-1)));S.money+=amt;
+  const got=checkAch();save();renderPanel();jingle('ach');
+  dialog(`<h3 style="margin-top:0">📅 오늘의 출석 보상</h3><p class="reward">+${amt}원</p><p class="dmsg">연속 <b>${S.daily.streak}일째</b> 출석! (7일까지 매일 보상이 커져요)</p>${achHtml(got)}
+    <div class="row" style="justify-content:center"><button class="primary" data-r="ok">받기</button></div>`,()=>{});
+}
+
+// ================= 프로필 =================
+const fmtT=s=>`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
+function openProfile(){
+  const r=rankOf(rankSt()),R=S.rec,tot=R.w+R.l,nx=r.next,span=isFinite(r.max)?r.max-r.lo+1:1,pct=isFinite(r.max)?Math.round((S.stage-r.lo)/span*100):100,ST=S.clear?`스테이지 ${MAX_STAGE} 클리어`:`스테이지 ${S.stage} / ${MAX_STAGE}`;
+  const nA=ACH.filter(a=>S.ach[a.id]).length,WHY={crown:'왕관 파괴',crownLost:'왕관 잃음',time:'시간 판정',draw:'전멸 판정',surrender:'항복'};
+  let lo=1;const rows=RANKS.map(k=>{const s=`<tr class="${k.i===r.i?'cur':''}"><td>${k.icon} ${k.name}</td><td>${isFinite(k.max)?lo+'–'+k.max:MAX_STAGE+' 클리어'}</td><td>${PRESET_SLOTS[k.i]}</td><td>${k.crown}</td></tr>`;lo=k.max+1;return s}).join('');
+  const h=`<h2 style="margin:0 0 8px">👤 프로필</h2>
+   <div class="box" style="display:flex;gap:14px;align-items:center"><div style="font-size:50px;line-height:1">${r.icon}</div><div style="flex:1">
+     <div class="muted" style="margin:0">${AUTH.user?'아이디 <b style="color:#fff">'+esc(AUTH.id)+'</b>':IN_ARTIFACT?'Claude 계정으로 저장 중':'게스트 (이 브라우저에 저장)'}</div>
+     <div style="font-size:24px;font-weight:900;color:${r.color}">${r.label}</div>
+     <div class="muted" style="margin:2px 0 5px">${ST} · ${nx?(isFinite(nx.max)?`다음 랭크 ${nx.icon} ${nx.name}까지 ${r.max+1-S.stage}스테이지`:`스테이지 ${MAX_STAGE}을 클리어하면 ${nx.icon} ${nx.name}`):'최고 랭크!'}</div>
+     <div style="height:8px;background:#0006;border-radius:4px"><div style="height:8px;width:${pct}%;background:${r.color};border-radius:4px"></div></div></div></div>
+   <div class="box"><b>랭크 혜택</b> <span class="muted">📦 부대 저장 슬롯 <b>${r.slots}개</b> · 👑 왕관 체력 <b>${r.crown}</b>${nx?` → ${nx.name}: 슬롯 ${PRESET_SLOTS[nx.i]}개, 왕관 ${nx.crown}`:''}</span></div>
+   <div class="pgrid">
+     <div><b>${tot}</b>전투</div><div><b>${R.w}<span class="muted">승</span> ${R.l}<span class="muted">패</span></b>승률 ${tot?Math.round(R.w/tot*100):0}%</div><div><b>${R.crowns}</b>왕관 파괴</div><div><b>${R.best}</b>최고 연승</div>
+     <div><b>${R.stars}</b>★ 합계</div><div><b>${R.fast?fmtT(R.fast):'-'}</b>가장 빠른 승리</div><div><b>${S.daily.streak||0}일</b>연속 출석</div><div><b>${S.pvp.pts}</b>PvP 점수 (${S.pvp.w}승 ${S.pvp.l}패)</div></div>
+   <h3>🏅 업적 ${nA} / ${ACH.length}</h3><div class="achs">${ACH.map(a=>`<div class="ach ${S.ach[a.id]?'':'off'}" title="${a.desc} · 보상 ${a.r}원"><span>${a.ic}</span><div><b>${a.name}</b><small>${a.desc}</small></div></div>`).join('')}</div>
+   <h3>📜 최근 전투</h3>${R.list.length?`<table class="rtab"><tr><th>모드</th><th>결과</th><th>내용</th><th>시간</th><th>생존</th><th>보상</th></tr>${R.list.slice(0,15).map(b=>`<tr><td>${b.m==='stage'?'스테이지 '+b.st:'PvP'+(b.vs?' vs '+esc(b.vs):'')}</td><td class="${b.win?'ok':'warn'}">${b.win?'승':'패'}${b.win?' '+'★'.repeat(b.stars):''}</td><td>${WHY[b.why]||''}</td><td>${fmtT(b.dur)}</td><td>${b.surv}/${b.dep}</td><td>${b.rw?'+'+b.rw:''}</td></tr>`).join('')}</table>`:'<div class="muted">아직 전투 기록이 없어요</div>'}
+   <h3>🎖 랭크표 <span class="muted">(도달한 스테이지로 정해져요)</span></h3><table class="rtab"><tr><th>랭크</th><th>스테이지</th><th>부대 슬롯</th><th>왕관 체력</th></tr>${rows}</table>
+   <div class="row" style="justify-content:center;margin-top:12px"><button class="primary" data-r="ok">닫기</button></div>`;
+  dialog(h,()=>{},'wide');
+}
+
+// ================= 부대 저장 슬롯 (랭크가 오를수록 늘어남) =================
+function presetBox(){
+  const r=rankOf(rankSt());let h=`<div class="box"><b>📦 부대 저장</b> <span class="muted">${r.icon} ${r.name}: 슬롯 ${r.slots}개${r.next?` · ${r.next.name}가 되면 ${PRESET_SLOTS[r.next.i]}개`:''}</span>`;
+  for(let i=0;i<r.slots;i++){const p=S.presets[i];
+    h+=`<div class="trow" style="gap:4px"><span style="flex:1;font-size:12.5px">${i+1}. ${p?`<b>${esc(p.name)}</b> · ${p.n}명 · 분대 ${p.squads.length}`:'<span class="muted">비어 있음</span>'}</span>
+      <button data-act="psave" data-i="${i}">저장</button><button data-act="pload" data-i="${i}" ${p?'':'disabled'}>불러오기</button>${p?`<button data-act="pdel" data-i="${i}" title="이 슬롯 비우기">✕</button>`:''}</div>`}
+  return h+`<div class="muted" style="margin:4px 0 0">분대 편성·대형·배치·진·작전(우선 대상·깃발)을 통째로 저장해요. 불러올 때 병사가 모자라면 있는 만큼만 넣어요.</div></div>`;
+}
+function presetSave(i){
+  if(i>=rankOf(rankSt()).slots)return;
+  const fx=x=>+(x/F.cols).toFixed(4),fy=y=>+(y/F.rows).toFixed(4);
+  S.presets[i]={name:`부대 ${i+1}`,t:Date.now(),n:S.squads.reduce((s,q)=>s+sumc(q.comp),0),
+    squads:S.squads.map(q=>({comp:Object.assign({},q.comp),cols:q.cols,fx:fx(q.x),fy:fy(q.y),placed:q.placed,priority:q.priority,after:q.after,flags:q.flags.map(f=>({fx:fx(f.x),fy:fy(f.y)}))})),
+    camps:S.camps.map(c=>({n:c.n,cols:c.cols,fx:fx(c.x),fy:fy(c.y),placed:c.placed}))};
+  save();renderPanel();toast(`📦 슬롯 ${i+1}에 지금 부대를 저장했습니다`);
+}
+function presetLoad(i){
+  const p=S.presets[i];if(!p)return;
+  let left=S.campCells;   // 진: 가진 칸 수 안에서
+  S.camps=p.camps.map(c=>{const n=Math.min(c.n,left);left-=n;return Object.assign(mkCamp(),{n,cols:c.cols,x:Math.round(c.fx*F.cols),y:Math.round(c.fy*F.rows)})});
+  if(!S.camps.length)S.camps=[mkCamp()];
+  rebuildCampMaps(0);p.camps.forEach((c,k)=>{const cc=S.camps[k];if(cc&&c.placed&&cc.n){cc.placed=true;relocateCamp(cc,k);rebuildCampMaps(0)}});
+  const pool=Object.assign({},S.army),short=zero();   // 분대: 가진 병사 안에서
+  S.squads=p.squads.map(q=>{const comp=zero();for(const t of ORDER){const want=q.comp[t]||0,k=Math.min(want,pool[t]);comp[t]=k;pool[t]-=k;short[t]+=want-k}
+    return Object.assign(mkSquad(),{comp,cols:q.cols,x:snap(q.fx*F.cols),y:snap(q.fy*F.rows),priority:q.priority||'none',after:q.after||'charge',
+      flags:(q.flags||[]).map(f=>({x:clamp(f.fx*F.cols,0.5,F.cols-0.5),y:clamp(f.fy*F.rows,0.5,F.rows-0.5)}))})});
+  if(!S.squads.length)S.squads=[mkSquad()];
+  S.squads.forEach((q,k)=>{const n=sumc(q.comp);if(!n)return;q.cols=clamp(q.cols,1,n);if(p.squads[k].placed){q.placed=true;relocateNear(q,k)}});
+  autoDeploy(S.squads,0,true);selSquad=0;save();renderPanel();
+  const sh=ORDER.filter(t=>short[t]).map(t=>`${TYPES[t].name} ${short[t]}`).join(', ');
+  toast(`📦 ${p.name}을(를) 불러왔습니다${sh?` (모자란 병사: ${sh})`:''}`);
+}
+
+// ================= 계정: 아이디·비밀번호 (Firebase) =================
+const FB_CONFIG=null;          // Firebase 웹 앱 설정 — 서버가 준비되면 채움
+const FBV='10.12.2';
+const AUTH={user:null,id:null,uid:null,fb:null};
+const idMail=id=>id+'@shape-war.game';   // 아이디를 Firebase 로그인용 이메일 모양으로 (실제 메일 아님)
+async function fbLoad(){
+  if(AUTH.fb)return AUTH.fb;
+  const base=`https://www.gstatic.com/firebasejs/${FBV}/`;
+  const [app,au,fs]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
+  const a=app.initializeApp(FB_CONFIG);
+  AUTH.fb={A:au,auth:au.getAuth(a),F:fs,db:fs.getFirestore(a)};return AUTH.fb;
+}
+async function authInit(){
+  if(!FB_CONFIG||IN_ARTIFACT)return;
+  try{const fb=await fbLoad();fb.A.onAuthStateChanged(fb.auth,u=>{if(u)onLogin(u);else if(AUTH.user)onLogout()})}catch(e){console.warn('서버 연결 실패',e)}
+}
+async function doLogin(signup){
+  const id=($('#lgId').value||'').trim().toLowerCase(),pw=$('#lgPw').value||'',msg=$('#lgMsg');
+  if(!/^[a-z0-9_]{3,16}$/.test(id)){msg.textContent='아이디는 영문 소문자·숫자·_ 3~16자예요';return}
+  if(pw.length<6){msg.textContent='비밀번호는 6자 이상이에요';return}
+  if(signup&&pw!==(($('#lgPw2')||{}).value||'')){msg.textContent='비밀번호 확인이 맞지 않아요';return}
+  if(!FB_CONFIG){msg.textContent='⚠ 온라인 서버 연결 준비 중이에요. 그동안은 게스트로 즐겨 주세요.';return}
+  AUTH.justIn=true;msg.textContent=signup?'회원가입 중…':'로그인 중…';
+  try{const fb=await fbLoad();
+    if(signup)await fb.A.createUserWithEmailAndPassword(fb.auth,idMail(id),pw);else await fb.A.signInWithEmailAndPassword(fb.auth,idMail(id),pw);
+    $('#dlg').classList.add('hidden');
+  }catch(e){const c=(e&&e.code)||'';msg.textContent=
+    c.includes('email-already-in-use')?'이미 있는 아이디예요. 로그인을 누르거나 다른 아이디를 쓰세요':
+    /invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)?'아이디 또는 비밀번호가 맞지 않아요':
+    c.includes('too-many-requests')?'시도가 너무 많아요. 잠시 뒤에 다시 해 주세요':
+    c.includes('network')?'인터넷 연결을 확인해 주세요':'로그인하지 못했어요 ('+(c||'알 수 없는 오류')+')'}
+}
+async function onLogin(u){
+  if(AUTH.uid===u.uid)return;
+  const fb=AUTH.fb,ref=fb.F.doc(fb.db,'saves',u.uid);
+  AUTH.user=u;AUTH.uid=u.uid;AUTH.id=(u.email||'').split('@')[0];
+  CLOUD.ref={get:async()=>{const s=await fb.F.getDoc(ref);return{exists:s.exists(),data:()=>s.data()}},set:d=>fb.F.setDoc(ref,d)};
+  const guest=saveData();SAVE_KEY=KEY+'.u.'+u.uid;
+  let local=null,remote=null;
+  try{local=storageOK&&JSON.parse(localStorage.getItem(SAVE_KEY))}catch(e){}
+  try{const s=await CLOUD.ref.get();if(s.exists)remote=JSON.parse(s.data().save)}catch(e){}
+  const pick=[remote,local].filter(Boolean).sort((a,b)=>(b.savedAt||0)-(a.savedAt||0))[0];
+  applySave(pick||guest);   // 새 계정이면 게스트 진도를 계정으로 옮김
+  B=null;drag=null;$('#modal').classList.add('hidden');V.zoom=1;V.wx=null;ensureStage();CLOUD.ok=true;save();publishProfile();
+  TT.mode='menu';if(titleShown())titleBottom();renderPanel();updateSaveLbl();toast(`${AUTH.id} 님, 환영합니다!`);
+  if(AUTH.justIn){AUTH.justIn=false;openGuide(0)}   // 로그인하면 간단한 설명서
+}
+function onLogout(){
+  AUTH.user=null;AUTH.uid=null;AUTH.id=null;CLOUD.ref=null;CLOUD.ok=false;SAVE_KEY=KEY;
+  B=null;drag=null;$('#modal').classList.add('hidden');load();ensureStage();renderPanel();updateSaveLbl();showTitle('start');
+}
+async function logout(){try{if(AUTH.fb)await AUTH.fb.A.signOut(AUTH.fb.auth)}catch(e){}}
+// 공개 프로필 (랭킹·PvP 상대 찾기에 씀)
+function publishProfile(){
+  if(!AUTH.user||!AUTH.fb)return;const fb=AUTH.fb,r=rankOf(rankSt());
+  fb.F.setDoc(fb.F.doc(fb.db,'users',AUTH.uid),{id:AUTH.id,stage:S.stage,rank:r.i,w:S.rec.w,l:S.rec.l,crowns:S.rec.crowns,pvp:S.pvp.pts,pw:S.pvp.w,pl:S.pvp.l,t:Date.now()},{merge:true}).catch(()=>{});
+}
+function openPvp(){toast('PvP는 온라인 서버가 연결되면 열려요')}
 
 // ================= UI 패널 =================
 const STEPN=['모집','편성·배치','작전','전투'];
 function updateTop(){
+  updateRankBtn();
   $('#stageLbl').textContent=S.stage;$('#moneyLbl').textContent=S.money;
   $('#steps').innerHTML=STEPN.map((n,i)=>`<button class="pill ${S.step===i+1?'on':''} ${S.step!==4&&i<3&&i+1!==S.step?'click':''}" data-step="${i+1}">${i+1}. ${n}</button>`).join('');
 }
 function compChips(c,color){return `<div class="chips">${ORDER.filter(t=>c[t]>0).map(t=>`<span class="chip">${iconSVG(t,color,20)}${c[t]}</span>`).join('')||'<span class="muted">없음</span>'}</div>`}
 function campIcon(px){return `<svg width="${px}" height="${px}"><rect x="${px*0.12}" y="${px*0.12}" width="${px*0.76}" height="${px*0.76}" fill="#b5d6ff" stroke="#7fb0ee" stroke-width="1.5"/></svg>`}
-function terrainList(){const s=new Set();for(const t of F.T)if(TNAME[t]&&t!==T_CASTLE)s.add(TNAME[t]);if(F.castles.length)s.add('성 ×'+F.castles.length);return [...s].join(', ')||'허허벌판'}
+function terrainList(){const s=new Set();for(const t of F.T)if(TNAME[t]&&t!==T_CASTLE)s.add(TNAME[t]);const nc=F.castles.filter(k=>!k.crown).length;if(nc)s.add('성 ×'+nc);return [...s].join(', ')||'허허벌판'}
 function panelShop(){
-  const base=10+S.stage*6;
-  let h=`<h2>① 병사 모집</h2><p class="muted">보유한 돈으로 병사를 구매하세요. 판매하면 전액 환불됩니다. 한 번 뽑은 병사는 전투에서 쓰러져도 다음 전투에 다시 출전합니다.</p>`;
+  const base=stageBase(S.stage);
+  let h=`${isBoss(S.stage)?'<div class="box" style="border:1px solid #ff6b5b;background:#3a1f24">👹 <b>보스 스테이지!</b> 적이 15% 더 강하지만 보상이 2배예요.</div>':''}<h2>① 병사 모집</h2><p class="muted">보유한 돈으로 병사를 구매하세요. 판매하면 전액 환불됩니다. 한 번 뽑은 병사는 전투에서 쓰러져도 다음 전투에 다시 출전합니다.</p>`;
   for(const t of ORDER){const d=TYPES[t];
     const rng=d.aoe?`범위 ${d.aoe}`:`사거리 ${d.range}`;
+    if(!isUnlocked(t)){h+=`<div class="card locked"><div>${iconSVG(t,'#59636f',34)}</div><div class="info"><div class="nm">🔒 ${d.name}<span class="cost">${d.cost}원</span></div>
+      <div class="ds">스테이지 <b>${unlockAt(t)}</b>에 도달하면 잠금 해제</div></div>
+      <div class="buy"><div class="own">${S.army[t]}</div>${S.army[t]?`<div class="bt"><button data-act="sell" data-t="${t}">−</button></div>`:''}</div></div>`;continue}
     h+=`<div class="card"><div>${iconSVG(t,BLUE,34)}</div><div class="info"><div class="nm">${d.name}<span class="cost">${d.cost}원</span></div>
       <div class="st">체력 ${d.hp} · 공격 ${d.atk} · ${rng} · 속도 ${d.speed} · 탐지 ${d.detect}</div><div class="ds">${d.desc}</div></div>
       <div class="buy"><div class="own">${S.army[t]}</div><div class="bt"><button data-act="sell" data-t="${t}" ${S.army[t]?'':'disabled'}>−</button><button data-act="buy" data-t="${t}" data-n="1" ${S.money>=d.cost?'':'disabled'}>+1</button><button data-act="buy" data-t="${t}" data-n="5" ${S.money>=d.cost?'':'disabled'}>+5</button></div></div></div>`}
-  h+=`<div class="card"><div>${campIcon(34)}</div><div class="info"><div class="nm">진<span class="cost">${CAMP_PACK}칸 ${CAMP_PRICE}원</span></div>
+  if(!campUnlocked())h+=`<div class="card locked"><div>${campIcon(34)}</div><div class="info"><div class="nm">🔒 진<span class="cost">${CAMP_PACK}칸 ${CAMP_PRICE}원</span></div>
+    <div class="ds">스테이지 <b>${CAMP_UNLOCK}</b>에 도달하면 잠금 해제 — 가운데 땅에 진을 쳐서 배치 구역을 넓힐 수 있어요</div></div>
+    <div class="buy"><div class="own">${S.campCells}칸</div>${S.campCells>=CAMP_PACK?'<div class="bt"><button data-act="campsell">−5</button></div>':''}</div></div>${joinChk()}`;
+  else h+=`<div class="card"><div>${campIcon(34)}</div><div class="info"><div class="nm">진<span class="cost">${CAMP_PACK}칸 ${CAMP_PRICE}원</span></div>
     <div class="st">가운데 땅에 진을 치면 그 위에도 분대를 배치할 수 있어요</div><div class="ds">적 진영·적 진에서 5칸 이상 떨어진 풀밭에만 설치 · 다음 스테이지에도 유지</div></div>
     <div class="buy"><div class="own">${S.campCells}칸</div><div class="bt"><button data-act="campsell" ${S.campCells>=CAMP_PACK?'':'disabled'}>−5</button><button data-act="campbuy" data-n="1" ${S.money>=CAMP_PRICE?'':'disabled'}>+5칸</button><button data-act="campbuy" data-n="5" ${S.money>=CAMP_PRICE?'':'disabled'}>+25칸</button></div></div></div>
     ${joinChk()}`;
@@ -1110,6 +1458,9 @@ function panelShop(){
     <div class="legend"><i style="background:${TCOL[1]}"></i>호수: 통과 불가, 원거리 공격은 넘어감 &nbsp;<i style="background:${TCOL[2]}"></i>벽: 통과·공격 불가 (닌자는 넘음)<br>
     <i style="background:${TCOL[3]}"></i>성: 통과·관통 공격 불가, 공격해 함락 가능 &nbsp;<i style="background:${TCOL[4]}"></i>숲: 궁수·투척기 공격 불가/숲 안 유닛도 조준 불가<br>
     <i style="background:${TCOL[5]}"></i>진흙탕: 이동속도 절반</div>
+    <div class="box">👑 <b>왕관 규칙</b> — 전쟁터 양 끝 가운데에 5×5 왕관이 있어요 (공격은 안 함). 체력은 랭크마다 달라요 — 지금 ${rankOf(rankSt()).icon} ${rankOf(rankSt()).name}: <b>${F.crowns[0].maxHp}</b>.
+    <b>상대 왕관을 부수면 승리</b>, 우리 왕관이 부서지면 군대가 남아 있어도 패배합니다. 적을 모두 쓰러뜨리면 남은 병사들이 알아서 적 왕관으로 향해요.
+    <span class="muted">제한 시간 ${Math.round(TIME_LIMIT/60)}분이 끝나면 왕관 체력이 더 많이 남은 쪽이 이깁니다.</span></div>
     <button class="primary big" data-act="step" data-v="2">분대 편성 →</button>
     <button class="big" data-act="quickgo" style="margin-top:6px" ${sumc(S.army)?'':'disabled'}>⚡ 편성·진·배치·작전까지 자동으로 하고 작전 화면으로</button>`;
   return h;
@@ -1118,7 +1469,7 @@ function joinChk(){return `<label class="chk"><input type="checkbox" data-act="a
 function panelSquads(){
   const pool=poolCounts();
   let h=`<h2>② 편성 · 배치</h2>
-  <div class="row"><button data-act="mode" data-v="squad" class="${editMode==='squad'?'on':''}">분대 배치</button><button data-act="mode" data-v="camp" class="${editMode==='camp'?'on':''}">진 치기 (${S.campCells}칸)</button></div>`;
+  <div class="row"><button data-act="mode" data-v="squad" class="${editMode==='squad'?'on':''}">분대 배치</button>${campUnlocked()||S.campCells?`<button data-act="mode" data-v="camp" class="${editMode==='camp'?'on':''}">진 치기 (${S.campCells}칸)</button>`:`<button disabled title="스테이지 ${CAMP_UNLOCK}에서 잠금 해제">🔒 진 치기 (스테이지 ${CAMP_UNLOCK})</button>`}</div>`;
   if(editMode==='camp')return h+panelCamps()+navSquads();
   h+=`<div class="box quick"><b>⚡ 빠른 준비</b>
     <button class="primary" data-act="quick" ${sumc(S.army)?'':'disabled'}>⚡ 원클릭 자동 준비 (편성 + 진 + 배치)</button>
@@ -1127,6 +1478,7 @@ function panelSquads(){
   <div class="row">분대 수 <button data-act="sqn" data-v="-1">−</button><b style="min-width:22px;text-align:center">${S.squads.length}</b><button data-act="sqn" data-v="1">+</button>
    <span style="flex:1"></span><button data-act="autoform" title="지금 분대 수에 맞춰 병종별로 나눕니다">이 분대 수로 편성</button></div>
   <div class="row"><button data-act="unplaceall">배치 모두 해제</button></div>
+  ${presetBox()}
   <h3>미편성 병사</h3>${compChips(pool,'#7f8ea2')}<h3>분대 목록</h3>`;
   S.squads.forEach((q,i)=>{const fm=formation(q.comp,q.cols,1);
     h+=`<div class="sq ${i===selSquad?'sel':''}" data-act="sel" data-i="${i}"><b>분대 ${i+1}</b> · ${fm.n}명${fm.n?` · 가로 ${fm.c}×세로 ${fm.r}`:''} · ${!fm.n?'<span class="muted">비어 있음</span>':q.placed?'<span class="ok">배치됨</span>':'<span class="warn">미배치</span>'}</div>`});
@@ -1146,7 +1498,7 @@ function navSquads(){return `<div class="row"><button data-act="step" data-v="1"
 function panelCamps(){
   const pool=campPool();
   let h=`<div class="row">진 개수 <button data-act="cpn" data-v="-1">−</button><b style="min-width:22px;text-align:center">${S.camps.length}</b><button data-act="cpn" data-v="1">+</button>
-    <span style="flex:1"></span><button data-act="campbuy" data-n="1" ${S.money>=CAMP_PRICE?'':'disabled'}>+5칸 구매 (${CAMP_PRICE}원)</button></div>
+    <span style="flex:1"></span><button data-act="campbuy" data-n="1" ${S.money>=CAMP_PRICE&&campUnlocked()?'':'disabled'}>${campUnlocked()?'':'🔒 '}+5칸 구매 (${CAMP_PRICE}원)</button></div>
     <div class="row"><button data-act="autocamp" ${S.campCells?'':'disabled'} title="남은 진 칸을 우리 진영 바로 앞에 설치 (설치한 진은 그대로)">⛺ 남은 진 자동 설치</button><button data-act="autocampall" ${S.campCells?'':'disabled'} title="모든 진을 다시 나눠서 우리 진영 바로 앞에 설치">⛺ 전부 다시 설치</button></div>
     <div class="muted">남은 진 칸 <b>${pool}</b> / 보유 ${S.campCells}칸</div>`;
   S.camps.forEach((c,i)=>{const d=campDims(c);
@@ -1160,7 +1512,7 @@ function panelCamps(){
   h+=`<p class="muted">초록 점선 구역(가운데 땅 중 적 진영에서 5칸 이상 떨어진 곳)의 풀밭을 클릭해 진을 치고, 끌어서 옮길 수 있어요. 숲·진흙탕·호수·벽·성 위, 그리고 적 진(연한 빨강) 주변 5칸에는 칠 수 없어요.</p>`;
   return h;
 }
-const PRIO=()=>[['none','가장 가까운 적'],...ORDER.map(t=>[t,SYM[t]+' '+TYPES[t].name]),['castle','🏰 성']];
+const PRIO=()=>[['none','가장 가까운 적'],...ORDER.map(t=>[t,SYM[t]+' '+TYPES[t].name]),['castle','🏰 성'],['crown','👑 적 왕관']];
 function panelPlan(){
   const act=S.squads.map((q,i)=>({q,i})).filter(o=>o.q.placed&&sumc(o.q.comp)>0);
   if(!act.some(o=>o.i===selSquad)&&act.length)selSquad=act[0].i;
@@ -1172,6 +1524,7 @@ function panelPlan(){
   if(q&&q.placed){
     h+=`<div class="box"><b>분대 ${selSquad+1} 명령</b>
      <label class="lb">우선 공격 대상</label><select data-act="prio">${PRIO().map(p=>`<option value="${p[0]}" ${q.priority===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select>
+     ${q.priority==='crown'?'<div class="muted" style="margin:2px 0 0">👑 탐지 거리 안에 적 왕관이 보이면 왕관부터 공격하고, 깃발 도착 후 "돌격"이면 적 왕관으로 곧장 향해요 (가는 길에 가까이 온 적과는 싸워요).</div>':''}
      <label class="lb">깃발 도착 후</label><select data-act="after"><option value="charge" ${q.after!=='hold'?'selected':''}>돌격 — 가장 가까운 적에게</option><option value="hold" ${q.after==='hold'?'selected':''}>대기 — 그 자리에서 방어</option></select>
      <div class="row" style="margin-top:8px"><button data-act="clearflags">깃발 모두 제거</button></div></div>`}
   h+=`<div class="row"><button data-act="range" class="${showRange?'on':''}">적 원거리 사거리 보기</button></div>
@@ -1188,11 +1541,14 @@ function panelBattle(){
 }
 function battleStats(){
   if(!B)return'';const c=[zero(),zero()];for(const u of B.units)if(u.alive)c[u.side][u.type]++;
-  const t=Math.floor(B.time),rem=Math.max(0,TIME_LIMIT-t);
+  const t=Math.floor(bclock()),rem=Math.max(0,TIME_LIMIT-t);
   let h=`<div class="box">⏱ ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')} <span class="muted">(남은 시간 ${Math.floor(rem/60)}:${String(rem%60).padStart(2,'0')})</span></div>
    <div class="box"><b style="color:#7fb0ff">아군 ${sumc(c[0])}명</b> / ${B.side[0].length}${compChips(c[0],BLUE)}</div>
    <div class="box"><b style="color:#ff8a7a">적군 ${sumc(c[1])}명</b> / ${B.side[1].length}${compChips(c[1],RED)}</div>`;
-  for(const k of F.castles)h+=`<div class="box">🏰 적 성: ${k.alive?Math.ceil(k.hp)+' / '+k.maxHp:'<span class="ok">함락</span>'}</div>`;
+  const [k0,k1]=F.crowns,bar=(k,col)=>`<div style="height:6px;background:#0006;border-radius:3px;margin-top:3px"><div style="height:6px;width:${100*k.hp/k.maxHp}%;background:${col};border-radius:3px"></div></div>`;
+  h+=`<div class="box">👑 <b style="color:#7fb0ff">우리 왕관</b> ${Math.ceil(k0.hp)} / ${k0.maxHp}${bar(k0,'#5b9bff')}
+    <div style="margin-top:6px">👑 <b style="color:#ff8a7a">적 왕관</b> ${Math.ceil(k1.hp)} / ${k1.maxHp}</div>${bar(k1,'#ff6a5a')}</div>`;
+  for(const k of F.castles)if(!k.crown)h+=`<div class="box">🏰 적 성: ${k.alive?Math.ceil(k.hp)+' / '+k.maxHp:'<span class="ok">함락</span>'}</div>`;
   return h;
 }
 function renderPanel(){
@@ -1213,16 +1569,19 @@ function goTo(n){
 function act(a,ds){
   const q=S.squads[selSquad];touched=true;
   switch(a){
-    case 'buy':{const t=ds.t,n=+ds.n;let k=0;while(k<n&&S.money>=TYPES[t].cost){S.money-=TYPES[t].cost;S.army[t]++;k++}
+    case 'buy':{const t=ds.t,n=+ds.n;let k=0;if(!isUnlocked(t)){toast(`${TYPES[t].name}은(는) 스테이지 ${unlockAt(t)}에서 해제돼요`);break}while(k<n&&S.money>=TYPES[t].cost){S.money-=TYPES[t].cost;S.army[t]++;k++}
       if(k&&S.autoJoin){const ids=enlist(t,k);if(ids.length)toast(`${TYPES[t].name} ${k}명 → 분대 ${ids.join(', ')}에 편입`)}break}
     case 'quick':quickReady();break;
     case 'quickgo':if(quickReady()){autoPlan();goTo(3)}return;
     case 'smartform':normalizeSquads();smartForm();deploySmart(S.squads,0,false);toast(`역할에 맞게 분대 ${S.squads.filter(s=>sumc(s.comp)).length}개로 편성하고 배치했습니다`);break;
     case 'autocamp':case 'autocampall':{const n=autoCamps(a==='autocamp');toast(n?`진 ${n}개를 우리 진영 앞에 설치했습니다`:'진을 칠 자리를 찾지 못했습니다');break}
     case 'preset':{const n=sumc(q.comp);if(n){q.cols=ds.v==='line'?Math.max(1,Math.ceil(Math.sqrt(n/5))):ds.v==='square'?Math.max(1,Math.round(Math.sqrt(n))):Math.min(n,Math.ceil(Math.sqrt(n*3)));afterFormChange(q)}break}
+    case 'psave':{const i=+ds.i;if(S.presets[i]){ask(`슬롯 ${i+1}에 이미 저장된 부대가 있어요. 지금 부대로 덮어쓸까요?`,'덮어쓰기').then(ok=>{if(ok)presetSave(i)})}else presetSave(i);return}
+    case 'pload':presetLoad(+ds.i);return;
+    case 'pdel':{const i=+ds.i;ask(`슬롯 ${i+1}을(를) 비울까요?`,'비우기').then(ok=>{if(ok){S.presets[i]=null;save();renderPanel()}});return}
     case 'autoplan':{const n=autoPlan();toast(n?`분대 ${n}개에 역할에 맞는 작전을 짰습니다`:'배치된 분대가 없습니다');break}
     case 'sell':if(S.army[ds.t]>0){S.army[ds.t]--;S.money+=TYPES[ds.t].cost;normalizeSquads()}break;
-    case 'campbuy':{let k=0;while(k<+ds.n&&S.money>=CAMP_PRICE){S.money-=CAMP_PRICE;S.campCells+=CAMP_PACK;k++}break}
+    case 'campbuy':{let k=0;if(!campUnlocked()){toast(`진은 스테이지 ${CAMP_UNLOCK}에서 해제돼요`);break}while(k<+ds.n&&S.money>=CAMP_PRICE){S.money-=CAMP_PRICE;S.campCells+=CAMP_PACK;k++}break}
     case 'campsell':if(S.campCells>=CAMP_PACK){S.campCells-=CAMP_PACK;S.money+=CAMP_PRICE;normalizeCamps();afterCampChange()}break;
     case 'mode':editMode=ds.v;break;
     case 'cpn':if(+ds.v>0&&S.camps.length<10){S.camps.push(mkCamp());selCamp=S.camps.length-1}else if(+ds.v<0&&S.camps.length>1){S.camps.pop();afterCampChange()}selCamp=clamp(selCamp,0,S.camps.length-1);break;
@@ -1244,7 +1603,7 @@ function act(a,ds){
     case 'attack':startBattle();return;
     case 'spd':if(B)B.speed=+ds.v;break;
     case 'pause':if(B)B.paused=!B.paused;break;
-    case 'surrender':if(B&&!B.over){B.over=true;showResult(false)}return;
+    case 'surrender':if(B&&!B.over){B.over=true;showResult(false,'surrender')}return;
     default:return;
   }
   save();renderPanel();
@@ -1295,6 +1654,22 @@ function trumpet(){
       oscs.forEach(o=>{o.start(t);o.stop(end+0.25)});
       t+=d;
     });
+  }catch(e){}
+}
+// 짧은 멜로디: 승리 / 패배 / 랭크 업 / 업적
+function jingle(kind){
+  if(!soundOn)return;
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+    AC=AC||new Ctx();if(AC.state==='suspended'){const p=AC.resume();if(p&&p.catch)p.catch(()=>{})}
+    const SEQ={win:[[523,.12],[659,.12],[784,.12],[1047,.42]],lose:[[392,.22],[349,.22],[311,.22],[262,.6]],
+      rank:[[523,.1],[659,.1],[784,.1],[1047,.18],[784,.1],[1047,.18],[1319,.6]],ach:[[880,.08],[1175,.08],[1760,.25]]}[kind];if(!SEQ)return;
+    const m=AC.createGain();m.gain.value=kind==='lose'?0.16:0.13;m.connect(AC.destination);
+    let t=AC.currentTime+0.03;
+    for(const [f,d] of SEQ){const o=AC.createOscillator(),o2=AC.createOscillator(),g=AC.createGain();
+      o.type=kind==='lose'?'triangle':'square';o2.type='triangle';o.frequency.value=f;o2.frequency.value=f*2;
+      g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(1,t+0.02);g.gain.exponentialRampToValueAtTime(0.001,t+d*1.4);
+      o.connect(g);o2.connect(g);g.connect(m);o.start(t);o2.start(t);o.stop(t+d*1.5);o2.stop(t+d*1.5);t+=d}
   }catch(e){}
 }
 
@@ -1368,16 +1743,143 @@ window.addEventListener('keyup',e=>{if(e.code==='Space'){spaceDown=false;setCurs
 $('#zoomCtl').addEventListener('click',e=>{const b=e.target.closest('[data-z]');if(!b)return;const z=b.dataset.z;
   if(z==='in')setZoom(V.zoom*1.4);else if(z==='out')setZoom(V.zoom/1.4);else resetView();setCursor()});
 window.addEventListener('resize',layout);
+// 옆 패널 열기/닫기 (◀ 버튼 또는 Tab 키) — 상태 기억
+let panelOpen=true;try{panelOpen=localStorage.getItem(KEY+'.panel')!=='0'}catch(e){}
+function setPanel(open){panelOpen=open;$('#app').classList.toggle('collapsed',!open);const b=$('#panelTog');b.textContent=open?'◀':'▶ 메뉴';b.title=open?'옆 패널 닫기 (단축키 Tab)':'옆 패널 열기 (단축키 Tab)';
+  try{localStorage.setItem(KEY+'.panel',open?'1':'0')}catch(e){}layout()}
+$('#panelTog').onclick=()=>setPanel(!panelOpen);
+window.addEventListener('keydown',e=>{if(e.key==='Tab'&&!titleShown()&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)&&$('#dlg').classList.contains('hidden')){e.preventDefault();setPanel(!panelOpen)}});
 
 // ================= 루프 =================
 let last=performance.now(),acc=0;
 function frame(now){
   const dt=Math.min(0.1,(now-last)/1000);last=now;
-  if(S.step===4&&B&&!B.over&&!B.paused){acc+=dt*B.speed;const h=1/30;let n=0;while(acc>=h&&n<16&&!B.over){stepSim(h);acc-=h;n++}if(n>=16)acc=0}
+  if(S.step===4&&B&&!B.over&&!B.paused){acc+=dt*B.speed*TIME_SCALE;const h=1/30;let n=0;while(acc>=h&&n<24&&!B.over){stepSim(h);acc-=h;n++}if(n>=24)acc=0}
   draw();requestAnimationFrame(frame);
 }
 setInterval(()=>{if(S.step===4&&B){const el=$('#bstats');if(el)el.innerHTML=battleStats()}},250);
-load();ensureStage();updateSndBtn();updateSaveLbl();renderPanel();requestAnimationFrame(frame);
+// ================= 첫 화면 =================
+const SITE_URL='https://euanchung.github.io/shape-war/';
+const IN_ARTIFACT=!!(window.claude&&typeof window.claude.use==='function');
+const TT={raf:0,parts:[],fx:[],arrows:[],last:0,spawn:[0,0],mode:'start',guest:false,hitC:[0,0]};
+function titleShown(){return !$('#title').classList.contains('hidden')}
+function showTitle(mode){TT.mode=mode||(AUTH.user||TT.guest?'menu':'start');$('#title').classList.remove('hidden');titleBottom();if(!TT.raf){TT.last=0;TT.raf=requestAnimationFrame(titleFrame)}}
+function hideTitle(){$('#title').classList.add('hidden');layout();renderPanel()}
+function titleBottom(){
+  const r=rankOf(rankSt()),prog=S.stage>1||sumc(S.army)>0;
+  let h;
+  if(TT.mode==='start'){
+    h=`${prog?`<div class="tInfo">이어서 하기 · ${r.icon} ${r.label} · 스테이지 ${S.stage}</div>`:''}
+      <button class="tBtn" data-t="login">로그인</button>
+      <button class="tBtn2" data-t="guest">게스트로 시작</button>
+      <div class="tFoot">로그인하면 진도가 서버에 저장되고 PvP · 랭킹에 참여할 수 있어요</div>`;
+  }else{
+    const who=AUTH.user?`👤 <b>${esc(AUTH.id)}</b>`:'👤 게스트';
+    h=`<div class="tInfo">${who} · <span style="color:${r.color}">${r.icon} ${r.label}</span> · 스테이지 ${S.stage}</div>
+      <div class="tModes">
+        <button class="tMode" data-t="stage"><div class="ic">⚔️</div><b>스테이지 모드</b><span>스테이지를 깨며 랭크를 올려요</span></button>
+        <button class="tMode" data-t="pvp"><div class="ic">🤺</div><b>PvP</b><span>${AUTH.user?'공정전 · 랭크전':'로그인하면 열려요'}</span></button>
+        <button class="tMode" data-t="profile"><div class="ic">👤</div><b>프로필</b><span>랭크 · 전적 · 업적</span></button>
+        <button class="tMode" data-t="guide"><div class="ic">📖</div><b>설명서</b><span>처음이라면 여기부터</span></button>
+      </div>
+      ${AUTH.user?'<button class="tBtn2" data-t="logout">로그아웃</button>':'<button class="tBtn2" data-t="login">로그인</button>'}`;
+  }
+  $('#tBottom').innerHTML=h;
+}
+$('#tBottom').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;
+  if(t==='guest'){TT.guest=true;TT.mode='menu';titleBottom();let seen=false;try{seen=localStorage.getItem(KEY+'.guide')==='1'}catch(e){}if(!seen)openGuide(0)}
+  else if(t==='guide')openGuide(0);
+  else if(t==='login')openLogin();
+  else if(t==='logout')logout();
+  else if(t==='stage'){hideTitle();claimDaily()}
+  else if(t==='pvp'){if(!AUTH.user){openLogin();return}openPvp()}
+  else if(t==='profile')openProfile();
+};
+$('#homeBtn').onclick=()=>{if(S.step===4&&B&&!B.over){toast('전투 중에는 첫 화면으로 갈 수 없어요');return}showTitle('menu')};
+$('#rankBtn').onclick=()=>openProfile();
+$('#helpBtn').onclick=()=>openGuide(0);
+function updateRankBtn(){const b=$('#rankBtn');if(!b)return;const r=rankOf(rankSt());b.innerHTML=`${r.icon} ${r.label}`;b.style.color=r.color;b.style.borderColor=r.color+'88'}
+// 배경: 파랑·빨강 도형 군대가 양쪽 왕관에서 나와 싸우는 장면
+function titleFrame(now){
+  TT.raf=0;if(!titleShown())return;
+  const cv=$('#titleCv'),d=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
+  const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
+  const dt=TT.last?Math.min(0.05,(now-TT.last)/1000):0;TT.last=now;
+  const top=H*0.52,bot=H*0.73,sz=clamp(W/48,13,28),cy=(top+bot)/2,cx=[sz*2.6,W-sz*2.6];
+  // 땅 + 옅은 격자
+  const gr=g.createLinearGradient(0,top-sz*3,0,H);gr.addColorStop(0,'rgba(80,120,70,0)');gr.addColorStop(0.35,'rgba(80,120,70,0.16)');gr.addColorStop(1,'rgba(40,60,35,0.30)');
+  g.fillStyle=gr;g.fillRect(0,top-sz*3,W,H);
+  g.strokeStyle='rgba(255,255,255,0.035)';g.lineWidth=1;g.beginPath();for(let x=(now/80)%sz;x<W;x+=sz){g.moveTo(x,top-sz);g.lineTo(x,H)}g.stroke();
+  // 왕관
+  for(const s of [0,1]){TT.hitC[s]=Math.max(0,TT.hitC[s]-dt);
+    g.globalAlpha=0.95;crownIcon(g,cx[s],cy,sz*3.4,TT.hitC[s]>0?'#fff':s?RED:BLUE,s?RED_S:BLUE_S);g.globalAlpha=1}
+  // 병사 소환
+  for(const s of [0,1]){TT.spawn[s]-=dt;
+    if(TT.spawn[s]<=0&&TT.parts.filter(p=>p.side===s).length<20){TT.spawn[s]=0.3+Math.random()*0.8;
+      const type=ORDER[Math.floor(Math.random()*ORDER.length)],td=TYPES[type];
+      TT.parts.push({side:s,type,x:cx[s]+(s?-1:1)*sz*2,y:top+Math.random()*(bot-top),v:(td.speed*13+12)*(s?-1:1),hp:td.hp,cd:Math.random(),foe:null,flash:0,ph:Math.random()*6})}}
+  for(const p of TT.parts){const td=TYPES[p.type],rng=td.ranged?sz*7:sz*(td.size*0.5+0.6);p.flash-=dt;p.cd-=dt;
+    if(p.foe&&(p.foe.dead||Math.hypot(p.foe.x-p.x,p.foe.y-p.y)>rng*1.3))p.foe=null;
+    if(!p.foe){let bd=1e9;for(const o of TT.parts){if(o.side===p.side||o.dead)continue;const dd=Math.hypot(o.x-p.x,o.y-p.y);if(dd<rng&&dd<bd){bd=dd;p.foe=o}}}
+    if(p.foe){p.face=Math.sign(p.foe.x-p.x)||p.face;if(p.cd<=0){p.cd=td.cd;
+        if(td.ranged)TT.arrows.push({x:p.x,y:p.y,t:p.foe,dmg:td.atk*2,stone:p.type==='cat'});else{p.foe.hp-=td.atk*2;p.foe.flash=0.1}}}
+    else{p.x+=p.v*dt;p.y+=Math.sin(now/350+p.ph)*0.2;p.face=Math.sign(p.v)}
+    const ek=cx[1-p.side];if(Math.abs(p.x-ek)<sz*2){p.dead=true;TT.hitC[1-p.side]=0.12}   // 상대 왕관에 닿으면 사라짐(번쩍)
+    if(p.hp<=0&&!p.dead){p.dead=true;for(let i=0;i<7;i++)TT.fx.push({x:p.x,y:p.y,vx:(Math.random()-.5)*140,vy:(Math.random()-.9)*140,t:0,col:p.side?RED:BLUE})}}
+  for(const a of TT.arrows){if(a.t.dead){a.done=true;continue}const dx=a.t.x-a.x,dy=a.t.y-a.y,dd=Math.hypot(dx,dy),st=(a.stone?260:420)*dt;
+    a.ang=Math.atan2(dy,dx);if(dd<=st+2){a.done=true;a.t.hp-=a.dmg;a.t.flash=0.1}else{a.x+=dx/dd*st;a.y+=dy/dd*st}}
+  TT.parts=TT.parts.filter(p=>!p.dead);TT.arrows=TT.arrows.filter(a=>!a.done);
+  for(const f of TT.fx){f.t+=dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=260*dt}TT.fx=TT.fx.filter(f=>f.t<0.7);
+  // 그리기 (위쪽 것부터)
+  const list=TT.parts.slice().sort((a,b)=>a.y-b.y);
+  for(const p of list){const td=TYPES[p.type],s=td.size*sz;g.fillStyle='rgba(0,0,0,0.22)';g.beginPath();g.ellipse(p.x,p.y+s*0.45,s*0.42,s*0.14,0,0,7);g.fill();
+    drawShape(g,td.shape,p.x,p.y,s,p.flash>0?'#fff':p.side?RED:BLUE,p.side?RED_S:BLUE_S,(p.face||1)>0?0:Math.PI)}
+  for(const a of TT.arrows){if(a.stone){g.fillStyle='#8a8a8a';g.beginPath();g.arc(a.x,a.y,sz*0.22,0,7);g.fill()}else drawShape(g,'triangle',a.x,a.y,sz*0.45,'#d9d9d9','#555',a.ang)}
+  for(const f of TT.fx){g.globalAlpha=Math.max(0,1-f.t/0.7);g.fillStyle=f.col;g.fillRect(f.x-2,f.y-2,4,4)}g.globalAlpha=1;
+  TT.raf=requestAnimationFrame(titleFrame);
+}
+// ---- 로그인 창 (서버 연결은 FB_CONFIG가 있을 때만) ----
+// 탭 두 개: 로그인 / 회원가입
+function openLogin(tab='login'){
+  if(IN_ARTIFACT){dialog(`<h2 style="margin:0 0 8px">로그인</h2><p class="dmsg">이 공유 페이지에서는 진도가 <b>Claude 계정</b>에 자동으로 저장돼요.<br>아이디·비밀번호 로그인과 PvP는 게임 웹사이트에서 할 수 있어요.</p>
+      <p><a href="${SITE_URL}" target="_blank" rel="noopener" style="color:#8fb6ff">${SITE_URL}</a></p><div class="row" style="justify-content:center"><button class="primary" data-r="ok">확인</button></div>`,()=>{});return}
+  const su=tab==='signup',lg=$('#lgId'),prevId=lg&&typeof lg.value==='string'?lg.value:'';
+  dialog(`<div class="ltabs"><button class="ltab ${su?'':'on'}" data-r="tab-login">로그인</button><button class="ltab ${su?'on':''}" data-r="tab-signup">회원가입</button></div>
+    <input class="tin" id="lgId" placeholder="아이디 (영문 소문자·숫자·_ 3~16자)" autocomplete="username" maxlength="16" autocapitalize="off" spellcheck="false" value="${esc(prevId)}">
+    <input class="tin" id="lgPw" type="password" placeholder="비밀번호 (6자 이상)" autocomplete="${su?'new-password':'current-password'}" maxlength="64">
+    ${su?'<input class="tin" id="lgPw2" type="password" placeholder="비밀번호 확인" autocomplete="new-password" maxlength="64">':''}
+    <div id="lgMsg" class="lmsg">${FB_CONFIG?'':'⚠ 온라인 서버 연결 준비 중이에요. 그동안은 게스트로 즐겨 주세요.'}</div>
+    <button class="primary lgo" data-r="${su?'signup':'login'}">${su?'회원가입하고 시작':'로그인'}</button>
+    <div class="lalt">${su?'이미 아이디가 있나요? <a data-r="tab-login">로그인</a>':'처음이신가요? <a data-r="tab-signup">회원가입</a>'}</div>
+    <p class="muted" style="margin:10px 0 0">${su?'이 게임 전용 아이디예요. <b>다른 곳에서 쓰는 비밀번호는 쓰지 마세요.</b> 지금 게스트 진도는 새 계정으로 옮겨져요.':'로그인하면 진도가 서버에 저장되어 어느 기기에서든 이어서 할 수 있어요.'}</p>
+    <div class="row" style="justify-content:center;margin-top:6px"><button data-r="close">닫기</button></div>`,
+    r=>{if(r==='close')return;if(r.startsWith('tab-')){setTimeout(()=>openLogin(r.slice(4)),0);return false}doLogin(r==='signup');return false},'login');
+  const last=$(su?'#lgPw2':'#lgPw');last.onkeydown=e=>{if(e.key==='Enter')doLogin(su)};
+  setTimeout(()=>{const i=$('#lgId');(i.value?$('#lgPw'):i).focus()},50);
+}
+// 설명서: 로그인하면(그리고 게스트로 처음 시작하면) 띄움
+const GUIDE=[
+  ['🎯 목표',`<p class="dmsg">전쟁터 양 끝 가운데에 <b style="color:#5b9bff">우리 왕관</b>과 <b style="color:#ff6a5a">적 왕관</b> 👑이 있어요.</p>
+    <ul class="gl"><li><b>적 왕관을 부수면 승리!</b> 적 군대가 남아 있어도 이겨요.</li><li>우리 왕관이 부서지면 <b>패배</b>. 왕관은 공격하지 않으니 지켜야 해요.</li>
+    <li>적을 모두 쓰러뜨리면 남은 병사들이 알아서 적 왕관으로 가요.</li><li>제한 시간(${Math.round(TIME_LIMIT/60)}분)이 끝나면 왕관 체력이 더 많이 남은 쪽이 이겨요.</li></ul>`],
+  ['🧭 진행 순서',`<ul class="gl"><li><b>① 모집</b> — 돈으로 병사를 사요. 쓰러진 병사도 다음 전투에 돌아와요. 처음엔 <b>보병</b>만 있고, 스테이지 2부터 한 스테이지마다 병종이 하나씩 🔓 열려요. <b>진</b>은 스테이지 ${CAMP_UNLOCK}부터.</li><li><b>② 편성·배치</b> — 병사를 분대로 나누고 파란 구역(또는 우리 진)에 놓아요.</li>
+    <li><b>③ 작전</b> — 분대마다 깃발을 꽂고 우선 공격 대상(👑 적 왕관도 가능)을 정해요.</li><li><b>④ 전투</b> — ⚔ 공격 개시! 1·2·4·8배속으로 볼 수 있어요.</li></ul>
+    <div class="box">⚡ 귀찮으면 <b>① 모집</b> 화면의 <b>"편성·진·배치·작전까지 자동으로"</b> 버튼 하나로 준비 끝!</div>`],
+  ['🪖 병종',`<div class="gu">${ORDER.map(t=>`<div>${iconSVG(t,BLUE,26)}<b>${TYPES[t].name}</b> <span class="cost">${TYPES[t].cost}원</span><small>${TYPES[t].desc}</small></div>`).join('')}</div>`],
+  ['🏆 랭크 · 보상',`<ul class="gl"><li>도달한 <b>스테이지</b>로 랭크가 정해져요 (스테이지 ${MAX_STAGE}까지): 아이언 → 브론즈 → 실버 → 골드 → 플래티넘 → 사파이어 → 에메랄드 → 루비 → 다이아 → 마스터 → 그랜드마스터 → 레전드 → 챌린저</li>
+    <li>랭크가 오르면 <b>📦 부대 저장 슬롯</b>이 늘고, <b>👑 왕관 체력</b>도 커져요.</li><li>📅 매일 출석 보상, 🏅 업적 보상, 👹 10스테이지마다 보스(보상 2배)!</li>
+    <li>🤺 <b>PvP</b>: 공정전(같은 예산) · 랭크전(내 부대로, 비슷한 랭크와)</li></ul>
+    <div class="muted">단축키: Tab 옆 패널 접기 · Shift+드래그 분대 한꺼번에 이동 · 마우스 휠 확대</div>`]];
+function openGuide(p){
+  try{localStorage.setItem(KEY+'.guide','1')}catch(e){}
+  p=clamp(p|0,0,GUIDE.length-1);const last=p===GUIDE.length-1;
+  dialog(`<h2 style="margin:0 0 4px">📖 설명서 <span class="muted" style="font-size:13px">${p+1} / ${GUIDE.length}</span></h2><h3 style="margin:6px 0 8px">${GUIDE[p][0]}</h3>${GUIDE[p][1]}
+    <div class="gdots">${GUIDE.map((g,i)=>`<i class="${i===p?'on':''}"></i>`).join('')}</div>
+    <div class="row" style="justify-content:center"><button data-r="prev" ${p?'':'disabled'}>← 이전</button><button data-r="close">닫기</button><button class="primary" data-r="${last?'close':'next'}">${last?'시작하기!':'다음 →'}</button></div>`,
+    r=>{if(r==='next'||r==='prev'){setTimeout(()=>openGuide(p+(r==='next'?1:-1)),0);return false}},'wide');
+}
+load();ensureStage();setPanel(panelOpen);updateSndBtn();updateSaveLbl();renderPanel();requestAnimationFrame(frame);showTitle('start');authInit();
 // 공유 페이지(Claude 아티팩트)에서만: 계정 저장 · 파일 내려받기 기능 켜기
 if(window.claude&&typeof window.claude.use==='function'){
   window.claude.use('downloads').then(d=>{DL=d||null}).catch(()=>{});
