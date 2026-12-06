@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>도형 전쟁</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#1c222b;color:#e8ecf2;font-family:'Pretendard','Malgun Gothic','Apple SD Gothic Neo',system-ui,sans-serif;font-size:14px}
+#app{display:flex;flex-direction:column;height:100vh}
+header{display:flex;align-items:center;gap:14px;padding:8px 14px;background:#141920;border-bottom:1px solid #2c3542}
+.title{font-weight:800;font-size:18px;letter-spacing:-.3px}
+.title span{color:#5b9bff}
+.steps{display:flex;gap:6px;flex:1}
+.pill{padding:5px 12px;border-radius:999px;background:#262f3b;color:#8a97a8;font-size:13px;border:none}
+.pill.on{background:#3b7ddd;color:#fff;font-weight:700}
+.pill.click{cursor:pointer;color:#cfe0ff}
+.stat{font-size:14px;color:#aab6c6}
+.stat b{color:#fff;font-size:16px}
+main{flex:1;display:flex;min-height:0}
+aside{width:360px;flex-shrink:0;overflow-y:auto;padding:14px;background:#181e26;border-right:1px solid #2c3542}
+#fieldWrap{flex:1;position:relative;min-width:0;overflow:hidden}
+canvas{display:block}
+h2{margin:0 0 6px;font-size:17px}
+h3{margin:14px 0 6px;font-size:14px;color:#cdd6e2}
+.muted{color:#8a97a8;font-size:12.5px;line-height:1.5;margin:4px 0 10px}
+button{font:inherit;cursor:pointer;border:1px solid #3a4656;background:#28323f;color:#e8ecf2;border-radius:7px;padding:4px 9px}
+button:hover:not(:disabled){background:#34414f}
+button:disabled{opacity:.35;cursor:default}
+button.primary{background:#3b7ddd;border-color:#3b7ddd;color:#fff;font-weight:700}
+button.primary:hover:not(:disabled){background:#4b8cec}
+button.danger{background:#5a2a2a;border-color:#7a3a3a}
+button.big{width:100%;padding:11px;font-size:16px;margin-top:12px}
+button.on{background:#3b7ddd;border-color:#3b7ddd}
+.card{display:flex;gap:10px;align-items:center;padding:8px;border-radius:9px;background:#212a35;margin-bottom:7px}
+.card .info{flex:1;min-width:0}
+.nm{font-weight:700}
+.cost{color:#ffd166;font-weight:700;margin-left:4px}
+.st{font-size:11.5px;color:#9fb0c4;margin-top:2px}
+.ds{font-size:11.5px;color:#7f8ea2;margin-top:1px}
+.buy{display:flex;flex-direction:column;align-items:center;gap:3px}
+.buy .own{font-weight:800;font-size:16px}
+.buy .bt{display:flex;gap:3px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.sq{padding:7px 9px;border-radius:8px;background:#212a35;margin-bottom:5px;cursor:pointer;border:1px solid transparent;font-size:13px}
+.sq:hover{background:#28323f}
+.sq.sel{border-color:#5b9bff;background:#243246}
+.warn{color:#ff8a7a}
+.ok{color:#7ddc8f}
+.box{background:#212a35;border-radius:9px;padding:10px;margin:8px 0}
+.trow{display:flex;align-items:center;gap:6px;margin:4px 0}
+.trow .n{width:56px}
+.trow .c{width:28px;text-align:center;font-weight:700}
+.trow .p{color:#8a97a8;font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:3px;background:#212a35;border-radius:6px;padding:2px 6px 2px 2px;font-size:13px}
+select{font:inherit;background:#28323f;color:#e8ecf2;border:1px solid #3a4656;border-radius:6px;padding:4px}
+input[type=range]{width:100%}
+label.lb{display:block;font-size:12.5px;color:#aab6c6;margin:8px 0 3px}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%;text-align:center}
+#toast.show{opacity:1}
+#zoomCtl{position:absolute;right:10px;top:10px;display:flex;align-items:center;gap:4px;background:#0009;border-radius:9px;padding:4px}
+#zoomCtl button{padding:3px 9px;font-size:15px;line-height:1.2}
+#zoomLbl{min-width:46px;text-align:center;font-size:13px;color:#cfe0ff}
+#viewHint{position:absolute;left:10px;bottom:8px;font-size:11.5px;color:#8a97a8;background:#0007;padding:3px 8px;border-radius:6px;pointer-events:none}
+#modal,#dlg{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:10;padding:12px}
+#dlg{z-index:20}
+#modal.hidden,#dlg.hidden{display:none}
+#modal .mbox,#dlg .mbox{background:#1d2530;border:1px solid #34414f;border-radius:14px;padding:26px 34px;text-align:center;min-width:min(340px,100%);max-width:520px}
+.dmsg{font-size:14.5px;line-height:1.6;margin:0 0 14px;color:#cdd6e2}
+#dlg textarea{width:100%;height:110px;margin:8px 0;background:#141920;color:#cfe0ff;border:1px solid #3a4656;border-radius:8px;padding:8px;font:12px/1.4 ui-monospace,Consolas,monospace;resize:vertical}
+header{flex-wrap:wrap;row-gap:6px}
+@media (max-width:820px){
+  main{flex-direction:column}
+  aside{width:auto;max-height:44vh;border-right:none;border-bottom:1px solid #2c3542}
+  #fieldWrap{min-height:52vh}
+  .steps{flex-basis:100%;order:5;overflow-x:auto}
+  #viewHint{display:none}
+}
+#modal h1{margin:0 0 6px;font-size:30px}
+#modal h1.win{color:#7ddc8f}#modal h1.lose{color:#ff7a6a}
+.stars{font-size:46px;letter-spacing:6px;color:#3a4350;margin:4px 0 8px}
+.stars .on{color:#ffd166;text-shadow:0 0 12px #ffd16688}
+.reward{font-size:22px;color:#ffd166;font-weight:800}
+.legend{font-size:12px;color:#8a97a8;line-height:1.7}
+.savelbl{font-size:12px;padding:3px 8px;border-radius:6px;background:#212a35;color:#7ddc8f;white-space:nowrap}
+.savelbl.bad{color:#ffb36b}
+.quick{border:1px solid #3b5f93;background:#1d2a3c}
+.quick button.primary{width:100%;padding:8px;margin:6px 0 2px}
+.chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#cdd6e2;margin:6px 0 2px;cursor:pointer}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;margin-right:3px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title">도형 <span>전쟁</span></div>
+    <div class="steps" id="steps"></div>
+    <div class="stat">스테이지 <b id="stageLbl">1</b></div>
+    <div class="stat">💰 <b id="moneyLbl">0</b>원</div>
+    <span id="saveLbl" class="savelbl"></span>
+    <button id="exportBtn" title="지금 진도를 파일로 내려받아 보관합니다">💾 저장 파일</button>
+    <button id="importBtn" title="저장 파일을 골라 진도를 불러옵니다">📂 불러오기</button><input type="file" id="importFile" accept=".json,application/json" hidden>
+    <button id="sndBtn" title="효과음 켜기/끄기">🔊</button>
+    <button id="resetBtn">새 게임</button>
+  </header>
+  <main>
+    <aside id="panel"></aside>
+    <div id="fieldWrap"><canvas id="cv"></canvas><div id="toast"></div>
+      <div id="zoomCtl"><button data-z="out" title="축소">－</button><span id="zoomLbl">100%</span><button data-z="in" title="확대">＋</button><button data-z="fit" title="전체 보기">전체</button></div>
+      <div id="viewHint">마우스 휠: 확대/축소 · 우클릭/휠클릭 드래그 또는 스페이스+드래그: 화면 이동</div></div>
+  </main>
+</div>
+<div id="modal" class="hidden"></div>
+<div id="dlg" class="hidden"><div class="mbox"></div></div>
+<script>
+'use strict';
+// ================= 데이터 =================
+const TYPES = {
+  inf:   {name:'보병',  shape:'circle',   cost:1,  hp:20,  atk:4,  cd:1.0, range:1,  detect:6,  speed:2, size:1,   desc:'기본 근접 병사'},
+  tank:  {name:'탱커',  shape:'square',   cost:3,  hp:85,  atk:5,  cd:1.2, range:1,  detect:5,  speed:2, size:1,   rangedRes:0.4, desc:'방패: 화살·투석 피해 60% 감소'},
+  archer:{name:'궁수',  shape:'triangle', cost:5,  hp:22,  atk:10, cd:1.4, range:7,  detect:9,  speed:2, size:1,   ranged:true, desc:'사거리 7, 화살 발사'},
+  cav:   {name:'기병',  shape:'diamond',  cost:4,  hp:55,  atk:8,  cd:1.1, range:1,  detect:8,  speed:3, size:1,   charge:3, desc:'돌진: 4칸 이상 달린 뒤 첫 공격 3배'},
+  ninja: {name:'닌자',  shape:'star',     cost:7,  hp:55,  atk:13, cd:0.6, range:1,  detect:12, speed:4, size:1,   climb:true, rangedRes:0.6, desc:'벽을 타고 넘음, 후방을 휘젓고 다님'},
+  cat:   {name:'투척기',shape:'pentagon', cost:10, hp:60,  atk:28, cd:3.5, range:15, detect:17, speed:2, size:1.4, ranged:true, minRange:3, splash:2, desc:'사거리 15 범위 공격 (3칸 이내 사각)'},
+  hex:   {name:'대방패',shape:'hexagon',  cost:15, hp:400, atk:5,  cd:2.0, range:3,  detect:6,  speed:1, size:1.8, aoe:3, rangedRes:0.3, desc:'주변 3칸 모든 적 광역 공격, 원거리 피해 70% 감소'},
+};
+const ORDER = ['inf','tank','archer','cav','ninja','cat','hex'];
+const FRONT = ['hex','tank','inf','cav','ninja','archer','cat'];
+const SYM = {inf:'●',tank:'■',archer:'▲',cav:'◆',ninja:'★',cat:'⬟',hex:'⬢'};
+const SPEED = 0.9;           // 이동속도 1 = 초당 0.9칸
+const TIME_LIMIT = 300;      // 전투 제한 시간(초)
+const BLUE='#3b7ddd', BLUE_S='#1b4796', RED='#e0483e', RED_S='#8f1f18';
+const T_GRASS=0,T_LAKE=1,T_WALL=2,T_CASTLE=3,T_FOREST=4,T_MUD=5,T_RUBBLE=6;
+const TCOL={1:'#6aaed8',2:'#55595f',3:'#9a8a74',4:'#5d9a4f',5:'#8f7350',6:'#b9ad97'};
+const TNAME={1:'호수',2:'벽',3:'성',4:'숲',5:'진흙탕'};
+const KEY='shapeWar.v1';
+
+// ================= 유틸 =================
+const $=s=>document.querySelector(s);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,t)=>a+(b-a)*t;
+const zero=()=>Object.fromEntries(ORDER.map(k=>[k,0]));
+const sumc=c=>ORDER.reduce((s,k)=>s+(c[k]||0),0);
+const snap=v=>Math.round(v*2)/2;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),2200)}
+
+// ================= 상태 =================
+let S, F=null, B=null, selSquad=0, selCamp=0, editMode='squad', showRange=false, drag=null, hover=null;
+const mkSquad=()=>({comp:zero(),cols:1,x:0,y:0,placed:false,flags:[],priority:'none',after:'charge'});
+const mkCamp=()=>({n:0,cols:3,x:0,y:0,placed:false});
+const CAMP_PACK=5,CAMP_PRICE=2,CAMP_GAP=5;   // 진: 5칸에 2원, 적 진영·상대 진에서 5칸 이상 떨어져야 함
+function newGame(){S={stage:1,money:25,army:zero(),squads:[mkSquad(),mkSquad()],campCells:0,camps:[mkCamp()],step:1,fieldCols:null,best:{},sd:null,lossStreak:0,autoJoin:true};F=null;B=null;selSquad=0;selCamp=0}
+// ---- 저장: 이 브라우저에 자동 저장(localStorage) + 저장 파일 내보내기/불러오기 ----
+const SAVE_FIELDS=['stage','money','army','squads','campCells','camps','fieldCols','best','sd','lossStreak','autoJoin'];
+let storageOK=false;
+function checkStorage(){try{const k=KEY+'.test';localStorage.setItem(k,'1');localStorage.removeItem(k);storageOK=true}catch(e){storageOK=false}}
+let savedAt=0;   // 마지막 저장 시각(ms) — 계정 저장과 이 브라우저 저장 중 최신 것을 고를 때 씀
+function saveData(){const d={};SAVE_FIELDS.forEach(k=>d[k]=S[k]);d.savedAt=savedAt;return d}
+function save(){savedAt=Date.now();if(storageOK){try{localStorage.setItem(KEY,JSON.stringify(saveData()))}catch(e){storageOK=false}}cloudQueue();updateSaveLbl()}
+// ---- 계정 저장(공유 페이지에서만): 로그인한 사람마다 자기 진도가 계정에 저장되어 다른 기기에서도 이어짐 ----
+const CLOUD={db:null,ref:null,ok:false,busy:false,dirty:false,timer:0};
+function cloudQueue(){if(!CLOUD.ref)return;CLOUD.dirty=true;clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(cloudFlush,1200)}
+async function cloudFlush(){
+  if(!CLOUD.ref||CLOUD.busy||!CLOUD.dirty)return;
+  CLOUD.busy=true;CLOUD.dirty=false;
+  try{await CLOUD.ref.set({save:JSON.stringify(saveData())});CLOUD.ok=true}
+  catch(e){const c=e&&e.code;if(c==='unavailable'||c==='resource_exhausted'){CLOUD.dirty=true}else{CLOUD.ok=false;CLOUD.ref=null}}
+  CLOUD.busy=false;updateSaveLbl();
+  if(CLOUD.dirty&&CLOUD.ref)CLOUD.timer=setTimeout(cloudFlush,2500);
+}
+async function cloudInit(){
+  try{
+    if(!window.claude||typeof window.claude.use!=='function')return;
+    const [db,user]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
+    if(!db||!user)return;const id=await user.id();if(!id)return;
+    CLOUD.ref=db.doc('data/users/'+id+'/progress');
+    const snap=await Promise.race([CLOUD.ref.get(),new Promise((_,rej)=>setTimeout(()=>rej({code:'unavailable'}),10000))]);
+    let d=null;if(snap&&snap.exists){try{d=JSON.parse(snap.data().save)}catch(e){}}
+    if(d&&(d.savedAt||0)>localStamp){   // 계정에 더 최근 진도가 있음
+      CLOUD.ok=true;
+      if(!touched&&applySave(d)){        // 아직 아무것도 안 건드렸으면 바로 불러옴
+        B=null;drag=null;$('#modal').classList.add('hidden');V.zoom=1;V.wx=null;
+        ensureStage();renderPanel();toast(`계정에 저장된 진도(스테이지 ${S.stage})를 불러왔습니다`);
+      }
+    }else{CLOUD.dirty=true;await cloudFlush()}   // 첫 저장으로 쓰기 권한 확인
+  }catch(e){CLOUD.ref=null}
+  updateSaveLbl();
+}
+function applySave(d){
+  if(!d||typeof d!=='object'||!d.army||typeof d.stage!=='number')return false;
+  newGame();SAVE_FIELDS.forEach(k=>{if(d[k]!==undefined&&d[k]!==null)S[k]=d[k]});
+  S.step=1;S.army=Object.assign(zero(),S.army);S.best=S.best||{};S.lossStreak=S.lossStreak||0;S.campCells=S.campCells||0;
+  S.squads=(Array.isArray(S.squads)&&S.squads.length?S.squads:[mkSquad()]).map(q=>Object.assign(mkSquad(),q,{comp:Object.assign(zero(),q.comp)}));
+  S.camps=(Array.isArray(S.camps)&&S.camps.length?S.camps:[mkCamp()]).map(c=>Object.assign(mkCamp(),c));
+  if(typeof S.autoJoin!=='boolean')S.autoJoin=true;
+  return true;
+}
+let localStamp=0,touched=false;   // 이 브라우저에서 불러온 진도의 저장 시각 / 이번 방문에 조작했는지
+function load(){checkStorage();try{const d=storageOK&&JSON.parse(localStorage.getItem(KEY));if(d&&applySave(d)){localStamp=d.savedAt||0;return}}catch(e){}newGame()}
+function updateSaveLbl(){const el=$('#saveLbl');if(!el)return;
+  if(CLOUD.ref&&CLOUD.ok){el.textContent='☁ 계정에 자동 저장';el.className='savelbl';el.title='진도가 내 Claude 계정에 자동으로 저장됩니다. 다른 기기에서 이 페이지를 열어도 이어서 할 수 있어요.'}
+  else if(storageOK){el.textContent='✓ 이 브라우저에 자동 저장';el.className='savelbl';el.title='진도가 이 브라우저에 자동으로 저장됩니다. 같은 브라우저로 다시 열면 이어서 할 수 있어요. 다른 기기로 옮기려면 💾 저장 파일을 쓰세요.'}
+  else{el.textContent='⚠ 자동 저장 안 됨';el.className='savelbl bad';el.title='이 창에서는 진도를 자동 저장할 수 없습니다. 💾 저장 파일로 진도를 내려받아 두었다가 📂 불러오기로 이어서 하세요.'}}
+// ---- 페이지 안 대화상자 (공유 페이지에서는 브라우저 confirm 창이 막혀 있어서 직접 만듦) ----
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function dialog(html,onClick){const d=$('#dlg');d.querySelector('.mbox').innerHTML=html;d.classList.remove('hidden');
+  d.onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;if(onClick(b.dataset.r,d)!==false){d.classList.add('hidden');d.onclick=null}}}
+function ask(msg,okLabel='확인'){return new Promise(res=>dialog(`<p class="dmsg">${msg}</p><div class="row" style="justify-content:center"><button data-r="no">취소</button><button class="primary" data-r="ok">${okLabel}</button></div>`,r=>res(r==='ok')))}
+let DL=null;   // 공유 페이지의 내려받기 기능
+function saveName(){const t=new Date(),p=n=>String(n).padStart(2,'0');return `도형전쟁_스테이지${S.stage}_${t.getFullYear()}${p(t.getMonth()+1)}${p(t.getDate())}-${p(t.getHours())}${p(t.getMinutes())}.json`}
+function exportSave(){
+  const text=JSON.stringify(Object.assign({game:'shapeWar',ver:1},saveData())),name=saveName();
+  if(DL){DL.save({filename:name,data:text}).then(()=>toast(`스테이지 ${S.stage} 진도를 파일로 저장했습니다`)).catch(e=>{if(!e||e.code!=='declined')showSaveCode(text)});return}
+  if(window.claude){showSaveCode(text);return}   // 공유 페이지인데 내려받기를 못 쓰면 저장 코드로
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  toast(`스테이지 ${S.stage} 진도를 파일로 저장했습니다 (다운로드 폴더)`);
+}
+function showSaveCode(text){
+  dialog(`<h3 style="margin-top:0">💾 저장 코드</h3><p class="dmsg">이 창에서는 파일을 내려받을 수 없어요. 아래 코드를 복사해 메모장 등에 보관했다가 📂 불러오기에 붙여넣으면 이어서 할 수 있어요.</p>
+    <textarea id="codeBox" readonly>${esc(text)}</textarea><div class="row" style="justify-content:center"><button data-r="close">닫기</button><button class="primary" data-r="copy">📋 복사</button></div>`,
+    r=>{if(r!=='copy')return;const box=$('#codeBox');box.select();
+      Promise.resolve().then(()=>navigator.clipboard.writeText(text)).then(()=>toast('저장 코드를 복사했습니다')).catch(()=>toast('자동 복사가 막혀 있어요. 코드를 길게 눌러 직접 복사하세요'));return false});
+}
+function openImport(){
+  dialog(`<h3 style="margin-top:0">📂 진도 불러오기</h3><p class="dmsg">💾 저장 파일을 고르거나, 저장 코드를 붙여넣으세요.</p>
+    <div class="row" style="justify-content:center"><button class="primary" data-r="file">저장 파일 고르기…</button></div>
+    <textarea id="codeIn" placeholder="저장 코드 붙여넣기"></textarea><div class="row" style="justify-content:center"><button data-r="close">취소</button><button data-r="paste">코드로 불러오기</button></div>`,
+    r=>{if(r==='file'){$('#importFile').click();return}if(r==='paste'){const v=$('#codeIn').value.trim();if(!v){toast('저장 코드를 붙여넣으세요');return false}setTimeout(()=>importSave(v),0)}});
+}
+async function importSave(text){
+  let d;try{d=JSON.parse(text)}catch(e){toast('저장 파일을 읽을 수 없습니다');return false}
+  if(!d||(d.game&&d.game!=='shapeWar')||!d.army||typeof d.stage!=='number'){toast('도형 전쟁 저장 파일이 아닙니다');return false}
+  if(!await ask(`스테이지 <b>${esc(d.stage)}</b> · ${esc(d.money)}원 진도를 불러올까요?<br>지금 진도는 이 진도로 바뀝니다.`,'불러오기'))return false;
+  touched=true;applySave(d);B=null;drag=null;$('#modal').classList.add('hidden');editMode='squad';V.zoom=1;V.wx=null;
+  ensureStage();renderPanel();toast(`스테이지 ${S.stage} 진도를 불러왔습니다`);return true;
+}
+
+// ================= 도형 =================
+function polyPts(shape,x,y,size,ang=0){
+  let n,R,a0;
+  switch(shape){
+    case 'square':n=4;R=size*0.62;a0=Math.PI/4;break;
+    case 'diamond':n=4;R=size*0.6;a0=0;break;
+    case 'triangle':n=3;R=size*0.6;a0=ang;break;
+    case 'pentagon':n=5;R=size*0.53;a0=-Math.PI/2;break;
+    case 'hexagon':n=6;R=size*0.53;a0=0;break;
+    case 'star':{const p=[];for(let i=0;i<10;i++){const r=i%2?size*0.25:size*0.6,a=-Math.PI/2+i*Math.PI/5;p.push([x+Math.cos(a)*r,y+Math.sin(a)*r])}return p}
+  }
+  const p=[];for(let i=0;i<n;i++){const a=a0+i*2*Math.PI/n;p.push([x+Math.cos(a)*R,y+Math.sin(a)*R])}return p;
+}
+function iconSVG(t,color=BLUE,px=30){
+  const sh=TYPES[t].shape,c=px/2,sz=px*0.8;
+  if(sh==='circle')return `<svg width="${px}" height="${px}"><circle cx="${c}" cy="${c}" r="${sz*0.47}" fill="${color}" stroke="#0005" stroke-width="1.5"/></svg>`;
+  const pts=polyPts(sh,c,c,sz,0).map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
+  return `<svg width="${px}" height="${px}"><polygon points="${pts}" fill="${color}" stroke="#0005" stroke-width="1.5"/></svg>`;
+}
+function drawShape(ctx,shape,X,Y,sz,fill,stroke,ang=0){
+  ctx.beginPath();
+  if(shape==='circle')ctx.arc(X,Y,sz*0.47,0,Math.PI*2);
+  else{const p=polyPts(shape,X,Y,sz,ang);ctx.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);ctx.closePath()}
+  ctx.fillStyle=fill;ctx.fill();
+  if(stroke&&sz>=5){ctx.lineWidth=Math.max(0.8,sz*0.08);ctx.strokeStyle=stroke;ctx.stroke()}
+}
+
+// ================= 분대 대형 =================
+// facing 1: 앞이 오른쪽(아군), -1: 앞이 왼쪽(적군). cols = 가로(열 수)
+function formation(comp,cols,facing){
+  const list=[];for(const t of FRONT)for(let i=0;i<(comp[t]||0);i++)list.push(t);
+  const n=list.length;if(!n)return{units:[],w:0,h:0,n:0,c:0,r:0};
+  const c=clamp(cols|0||1,1,n),r=Math.ceil(n/c),GAP=0,columns=[];   // 병사 간격 1칸 → 진 칸에 딱 맞게
+  for(let k=0;k*r<n;k++)columns.push(list.slice(k*r,k*r+r));
+  const cw=columns.map(it=>Math.max(...it.map(t=>TYPES[t].size))+GAP);
+  const ch=columns.map(it=>it.reduce((s,t)=>s+TYPES[t].size+GAP,0));
+  const W=cw.reduce((a,b)=>a+b,0),H=Math.max(...ch),units=[];let acc=0;
+  columns.forEach((it,k)=>{const cx=facing>0?W-acc-cw[k]/2:acc+cw[k]/2;acc+=cw[k];let y=(H-ch[k])/2;
+    for(const t of it){const s=TYPES[t].size+GAP;units.push({type:t,dx:cx,dy:y+s/2});y+=s}});
+  return{units,w:W,h:H,n,c:columns.length,r};
+}
+const autoCols=n=>Math.max(1,Math.round(Math.sqrt(n/2.5)));
+
+// ================= 적군 =================
+// 적군 규모는 우리 병력(보유 병사)에 맞춰 정함: 수는 비슷하되 절대 같지 않게
+function enemyScale(stage){
+  const rng=mulberry32(stage*7919+13);
+  let r=0.88+rng()*0.18;if(r>=0.97)r+=0.06;   // 0.88~0.97 또는 1.03~1.12 (거의 같은 값은 피함)
+  return{r,rng};
+}
+function enemyArmy(stage,army,money){
+  const {r,rng}=enemyScale(stage);
+  const unlock=['inf','tank','archer','cav','cat','ninja','hex'].slice(0,Math.min(7,stage));
+  // 지금 가진 병사 + 가진 돈을 모두 썼을 때의 예상 병력 (같은 평균 가격으로 산다고 가정)
+  const aN=sumc(army),aV=ORDER.reduce((s,t)=>s+army[t]*TYPES[t].cost,0),avg=aN?aV/aN:1;
+  const pN=aN+money/avg,pV=aV+money;
+  const minN=6+stage*2;                          // 최소 규모
+  const qN=Math.min(1,0.85+0.03*stage);          // 초반엔 수가 약간 적게
+  let N=Math.max(minN,Math.round(pN*r*qN));
+  if(N===Math.round(pN))N+=r<1?-1:1;             // 같은 수는 금지
+  N=Math.max(1,N);
+  // 병력 가치(가격 합)도 비슷하게, 스테이지가 오를수록 조금씩 강해짐
+  const q=Math.min(1.2,0.85+0.02*stage);
+  const V=pN>=minN?Math.max(N,pV*r*q):N*(1+0.2*(stage-1));
+  const comp=zero();comp.inf=N;let val=N;
+  const W={tank:3,archer:3,cav:2.5,cat:1,ninja:1.5,hex:0.6},ups=unlock.filter(t=>t!=='inf');
+  if(stage>1&&stage<=7){const nt=unlock[unlock.length-1];if(comp.inf>1){comp.inf--;comp[nt]++;val+=TYPES[nt].cost-1}}  // 새로 열린 병종 1개 보장
+  for(let g=0;g<5000&&ups.length&&comp.inf>0;g++){            // 보병을 상위 병종으로 바꿔 가치를 맞춤 (수는 그대로)
+    const room=V-val,ok=ups.filter(t=>TYPES[t].cost-1<=room);if(!ok.length)break;
+    const tw=ok.reduce((s,t)=>s+W[t],0);let x=rng()*tw,pick=ok[0];
+    for(const t of ok){x-=W[t];if(x<=0){pick=t;break}}
+    comp.inf--;comp[pick]++;val+=TYPES[pick].cost-1;
+  }
+  return comp;
+}
+const roleOf=t=>t==='archer'?'ranged':t==='cat'?'cat':t==='cav'?'flank':t==='ninja'?'ninja':'front';
+const splitN=(n,k)=>Array.from({length:k},(_,i)=>Math.floor(n/k)+(i<n%k?1:0));
+// 적 분대 편성: 초반엔 병종별로 단순하게, 스테이지가 오르면 역할별로 분대를 나눔
+function makeEnemySquads(comp,stage){
+  const out=[],tall=n=>Math.max(1,Math.ceil(Math.sqrt(n/4))),sqr=n=>Math.max(1,Math.ceil(Math.sqrt(n/2)));
+  const mk=(c,role,fn)=>{const n=sumc(c);if(n)out.push({comp:c,cols:fn(n),x:0,y:0,placed:false,flags:[],priority:'none',after:'charge',role})};
+  if(stage<=3){
+    const chunk={inf:20,tank:12,archer:12,cav:10,ninja:6,cat:4,hex:2};
+    for(const t of FRONT){const n=comp[t];if(!n)continue;splitN(n,Math.ceil(n/chunk[t])).forEach(m=>{const c=zero();c[t]=m;mk(c,roleOf(t),roleOf(t)==='front'?tall:sqr)})}
+    return out;
+  }
+  // 전열(대방패·탱커가 맨 앞, 보병이 뒤) / 원거리 호위 보병 / 궁수 / 투척기 / 측면 기병 / 닌자
+  const nFront=Math.min(4,1+Math.floor((stage-2)/3));
+  let inf=comp.inf,guard=0;
+  if(stage>=6&&comp.archer+comp.cat>0&&inf>=8){guard=Math.max(3,Math.round(inf*0.2));inf-=guard}
+  const fT=splitN(comp.tank,nFront),fH=splitN(comp.hex,nFront),fI=splitN(inf,nFront);
+  for(let i=0;i<nFront;i++){const c=zero();c.tank=fT[i];c.hex=fH[i];c.inf=fI[i];mk(c,'front',tall)}
+  if(guard){const c=zero();c.inf=guard;mk(c,'guard',sqr)}
+  splitN(comp.archer,Math.max(1,Math.min(nFront,Math.ceil(comp.archer/10)))).forEach(m=>{const c=zero();c.archer=m;mk(c,'ranged',sqr)});
+  {const c=zero();c.cat=comp.cat;mk(c,'cat',sqr)}
+  splitN(comp.cav,comp.cav>=4?2:1).forEach(m=>{const c=zero();c.cav=m;mk(c,'flank',sqr)});
+  {const c=zero();c.ninja=comp.ninja;mk(c,'ninja',sqr)}
+  return out;
+}
+
+// ================= 전쟁터 / 지형 =================
+function idxOf(x,y){return clamp(Math.floor(x),0,F.cols-1)+clamp(Math.floor(y),0,F.rows-1)*F.cols}
+function passI(i,climb){const t=F.T[i];return t!==T_LAKE&&t!==T_CASTLE&&(t!==T_WALL||climb)}
+const blockT=t=>t===T_LAKE||t===T_WALL||t===T_CASTLE;
+
+// 스테이지 구성: 그 스테이지에 처음 들어올 때 한 번만 (그 시점의 병력·돈 기준). 이후 재도전해도 절대 바뀌지 않음
+function ensureStage(){
+  if(!S.sd||S.sd.stage!==S.stage){
+    const ecomp=enemyArmy(S.stage,S.army,S.money),eN=sumc(ecomp);
+    const cols=Math.max(44+(S.stage-1)*4,Math.round(Math.sqrt(eN*2)*7.5));
+    S.sd={stage:S.stage,cols,ecomp,enemyCamps:null,enemySquads:null};
+  }
+  buildField();save();
+}
+// 저장된 스테이지 구성(S.sd)으로 전쟁터를 만듦. 지형은 스테이지 번호로 항상 똑같이 생성됨
+function buildField(){
+  const sd=S.sd,cols=sd.cols,rows=Math.round(cols*0.56),N=cols*rows,oldCols=S.fieldCols||cols,k=cols/oldCols;
+  F={cols,rows,stage:S.stage,T:new Uint8Array(N),cid:new Int16Array(N).fill(-1),castles:[],flow:new Map(),
+     zoneP:[0,Math.floor(cols*0.28)],zoneE:[Math.ceil(cols*0.72),cols],ecomp:sd.ecomp,dirty:true,
+     enemyCamps:[],enemySquads:[],campMap:[new Int16Array(N).fill(-1),new Int16Array(N).fill(-1)],campNear:[new Uint8Array(N),new Uint8Array(N)]};
+  genTerrain();
+  if(sd.enemyCamps){F.enemyCamps=sd.enemyCamps;rebuildCampMaps(1)}
+  // 우리 진: 이전 스테이지의 진 보존 (크기 비율 맞추고, 안 맞으면 근처로 옮기거나 해제)
+  const keep=S.camps.map(c=>c.placed&&c.n>0);
+  S.camps.forEach(c=>{c.placed=false;if(k!==1){c.x=Math.round(c.x*k);c.y=Math.round(c.y*k)}});
+  rebuildCampMaps(0);
+  S.camps.forEach((c,i)=>{if(!keep[i])return;c.placed=true;relocateCamp(c,i);rebuildCampMaps(0)});
+  if(!sd.enemyCamps){genEnemyCamps();sd.enemyCamps=F.enemyCamps}
+  if(!sd.enemySquads){F.enemySquads=makeEnemySquads(sd.ecomp,S.stage);deployEnemy(F.enemySquads);sd.enemySquads=F.enemySquads}
+  else F.enemySquads=sd.enemySquads;
+  S.squads.forEach((q,i)=>{
+    if(k!==1){q.x=snap(q.x*k);q.y=snap(q.y*k);q.flags=q.flags.map(f=>({x:clamp(f.x*k,0.5,cols-0.5),y:clamp(f.y*k,0.5,rows-0.5)}))}
+    if(q.placed&&(sumc(q.comp)===0||!validPlace(q,q.x,q.y,0,i)))q.placed=false;
+  });
+  S.fieldCols=cols;
+  if(V.wx!==null&&k!==1){V.wx*=k;V.wy*=k}
+  layout();
+}
+function featurePlan(stage,rng){
+  if(stage<=2)return[];
+  const fixed={3:['forest','forest'],4:['forest','mud','mud'],5:['lake','forest','mud'],6:['wall','wall','forest','mud'],7:['castle','wall','lake','forest']};
+  if(fixed[stage])return fixed[stage];
+  const n=Math.min(4+Math.floor((stage-7)/2),9),pool=['forest','mud','lake','wall','wall','forest'],out=[];
+  if(rng()<0.6)out.push('castle');if(stage>=10&&rng()<0.4)out.push('castle');
+  while(out.length<n)out.push(pool[Math.floor(rng()*pool.length)]);
+  return out;
+}
+function genTerrain(){
+  const rng=mulberry32(S.stage*1013+7);
+  for(const f of featurePlan(S.stage,rng)){
+    const sT=F.T.slice(),sC=F.cid.slice(),nc=F.castles.length;
+    applyFeature(f,rng);
+    if(!connected()){F.T=sT;F.cid=sC;F.castles.length=nc}
+  }
+}
+function applyFeature(kind,rng){
+  const {cols,rows,T}=F,r=()=>rng();
+  if(kind==='forest'||kind==='mud'||kind==='lake'){
+    const R={forest:[.22,.78,.1,.9,.04,.09,.08,.2],mud:[.33,.67,.15,.85,.04,.08,.1,.22],lake:[.38,.62,.2,.8,.03,.07,.12,.28]}[kind];
+    const cx=lerp(R[0],R[1],r())*cols,cy=lerp(R[2],R[3],r())*rows,rx=lerp(R[4],R[5],r())*cols,ry=lerp(R[6],R[7],r())*rows,ph=r()*6.28;
+    const tt=kind==='forest'?T_FOREST:kind==='mud'?T_MUD:T_LAKE;
+    for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+      const dx=(x+.5-cx)/rx,dy=(y+.5-cy)/ry,a=Math.atan2(dy,dx);
+      if(dx*dx+dy*dy<=1+0.18*Math.sin(a*3+ph)){const i=x+y*cols;
+        if(T[i]===T_GRASS||(tt===T_LAKE&&(T[i]===T_FOREST||T[i]===T_MUD)))T[i]=tt}
+    }
+  }else if(kind==='wall'){
+    const vert=r()<0.7,x=lerp(.36,.64,r())*cols,y=lerp(.15,.85,r())*rows,len=lerp(.2,.45,r())*rows,ang=lerp(.5,1.1,r())*(r()<.5?1:-1);
+    const th=Math.max(1,Math.round(cols/70));
+    let x0,y0,x1,y1;
+    if(vert){x0=x1=x;y0=y-len/2;y1=y+len/2}else{x0=x-Math.cos(ang)*len/2;x1=x+Math.cos(ang)*len/2;y0=y-Math.sin(ang)*len/2;y1=y+Math.sin(ang)*len/2}
+    const vx=x1-x0,vy=y1-y0,L2=vx*vx+vy*vy||1;
+    for(let cy=0;cy<rows;cy++)for(let cx=0;cx<cols;cx++){
+      const px=cx+.5,py=cy+.5;let t=((px-x0)*vx+(py-y0)*vy)/L2;t=clamp(t,0,1);
+      const d=Math.hypot(px-(x0+vx*t),py-(y0+vy*t));
+      if(d<=th/2+0.05){const i=cx+cy*cols;if(T[i]!==T_CASTLE)T[i]=T_WALL}
+    }
+  }else if(kind==='castle'){
+    const w=Math.max(3,Math.round(cols*0.05));
+    let x0=Math.round(lerp(.64,.665,r())*cols);x0=Math.min(x0,F.zoneE[0]-w-1);
+    const h=Math.max(4,Math.round(lerp(.18,.3,r())*rows));
+    const y0=clamp(Math.round(lerp(.2,.8,r())*rows-h/2),1,rows-h-1);
+    const id=F.castles.length,cells=[];
+    for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++){const i=x+y*cols;T[i]=T_CASTLE;F.cid[i]=id;cells.push(i)}
+    const hp=200+S.stage*40;
+    F.castles.push({id,hp,maxHp:hp,cells,alive:true,x0,y0,x1:x0+w,y1:y0+h,flash:0});
+  }
+}
+function connected(){
+  const {cols,rows}=F,seen=new Uint8Array(cols*rows),q=[];
+  for(let y=0;y<rows;y++)for(let x=0;x<F.zoneP[1];x++){const i=x+y*cols;if(passI(i,false)){seen[i]=1;q.push(i)}}
+  let reach=0;
+  for(let h=0;h<q.length;h++){const i=q[h],x=i%cols,y=(i-x)/cols;if(x>=F.zoneE[0])reach++;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=cols||ny>=rows)continue;const j=nx+ny*cols;if(!seen[j]&&passI(j,false)){seen[j]=1;q.push(j)}}}
+  return reach>rows*2;
+}
+
+// ================= 진 =================
+function campDims(c){const w=clamp(c.cols,1,Math.max(1,c.n));return{c:w,r:Math.ceil(c.n/w)}}
+function campCellsOf(c,x=c.x,y=c.y){const w=campDims(c).c,out=[];for(let i=0;i<c.n;i++)out.push([x+i%w,y+Math.floor(i/w)]);return out}
+function campBand(side){return side?[F.zoneP[1]+CAMP_GAP,F.zoneE[0]-1]:[F.zoneP[1],F.zoneE[0]-1-CAMP_GAP]}   // 칠 수 있는 x 범위(칸)
+function rebuildCampMaps(side){
+  const {cols,rows}=F,N=cols*rows,m=new Int16Array(N).fill(-1),list=side?F.enemyCamps:S.camps,G=CAMP_GAP;
+  list.forEach((c,gi)=>{if(!c.placed||!c.n)return;for(const [x,y] of campCellsOf(c))if(x>=0&&y>=0&&x<cols&&y<rows)m[x+y*cols]=gi});
+  const tmp=new Uint8Array(N),near=new Uint8Array(N);     // 진 주변 5칸(이 안에는 상대가 진을 못 침)
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)if(m[x+y*cols]>=0)for(let d=-G;d<=G;d++){const xx=x+d;if(xx>=0&&xx<cols)tmp[xx+y*cols]=1}
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)if(tmp[x+y*cols])for(let d=-G;d<=G;d++){const yy=y+d;if(yy>=0&&yy<rows)near[x+yy*cols]=1}
+  F.campMap[side]=m;F.campNear[side]=near;
+}
+function validCamp(c,x,y,side,ignore){
+  if(!c.n)return false;const b=campBand(side),own=F.campMap[side],opp=F.campNear[1-side];
+  for(const [cx,cy] of campCellsOf(c,x,y)){
+    if(cx<b[0]||cx>b[1]||cy<0||cy>=F.rows)return false;
+    const j=cx+cy*F.cols;if(F.T[j]!==T_GRASS)return false;      // 숲·진흙탕·호수·벽·성 위에는 불가
+    if(own[j]>=0&&own[j]!==ignore)return false;if(opp[j])return false}
+  return true;
+}
+function relocateCamp(c,i){
+  if(validCamp(c,c.x,c.y,0,i))return true;
+  const cand=[];for(let dy=-8;dy<=8;dy++)for(let dx=-8;dx<=8;dx++)cand.push([dx,dy,dx*dx+dy*dy]);cand.sort((a,b)=>a[2]-b[2]);
+  for(const [dx,dy] of cand)if(validCamp(c,c.x+dx,c.y+dy,0,i)){c.x+=dx;c.y+=dy;return true}
+  c.placed=false;return false;
+}
+function campPool(){return S.campCells-S.camps.reduce((s,c)=>s+c.n,0)}
+function normalizeCamps(){let over=-campPool();for(let i=S.camps.length-1;i>=0&&over>0;i--){const k=Math.min(over,S.camps[i].n);S.camps[i].n-=k;over-=k}S.camps.forEach(c=>{if(!c.n)c.placed=false})}
+function afterCampChange(){   // 진이 바뀌면 지도 갱신 + 진 위에 있던 분대 다시 검사
+  rebuildCampMaps(0);let lost=0;
+  S.squads.forEach((q,i)=>{if(q.placed&&sumc(q.comp)&&!validPlace(q,q.x,q.y,0,i)&&!relocateNear(q,i))lost++});
+  if(lost)toast(`진이 바뀌어서 분대 ${lost}개의 배치가 해제되었습니다`);
+}
+function hitCamp(p){const x=Math.floor(p.x),y=Math.floor(p.y);if(x<0||y<0||x>=F.cols||y>=F.rows)return -1;return F.campMap[0][x+y*F.cols]}
+// 적 진: 스테이지 3부터, 적 진영 바로 앞에 (우리 진 주변 5칸은 피함)
+function genEnemyCamps(){
+  F.enemyCamps=[];
+  if(S.stage>=3){
+    const rng=mulberry32(S.stage*331+5),packs=Math.min(12,1+Math.floor(S.stage/2)),total=packs*CAMP_PACK,groups=total>15?2:1,b=campBand(1);
+    for(let g=0;g<groups;g++){
+      const c={n:Math.round(total/groups),cols:3+Math.floor(rng()*3),x:0,y:0,placed:false},d=campDims(c);
+      const px=b[1]-d.c+1-Math.floor(rng()*4),py=F.rows*(g+1)/(groups+1)-d.r/2,cand=[];
+      for(let x=b[0];x<=b[1]-d.c+1;x++)for(let y=0;y<=F.rows-d.r;y++)cand.push([x,y,Math.abs(x-px)*1.5+Math.abs(y-py)]);
+      cand.sort((a,b)=>a[2]-b[2]);F.enemyCamps.push(c);const gi=F.enemyCamps.length-1;
+      for(const [x,y] of cand)if(validCamp(c,x,y,1,gi)){c.x=x;c.y=y;c.placed=true;break}
+      rebuildCampMaps(1);
+    }
+  }
+  rebuildCampMaps(1);
+}
+
+// ================= 배치 =================
+function blockedCircle(px,py,r){
+  for(let y=Math.floor(py-r);y<=Math.floor(py+r-1e-6);y++)for(let x=Math.floor(px-r);x<=Math.floor(px+r-1e-6);x++){
+    if(x<0||y<0||x>=F.cols||y>=F.rows)return true;
+    if(!blockT(F.T[x+y*F.cols]))continue;
+    const cx=clamp(px,x,x+1),cy=clamp(py,y,y+1);if((px-cx)**2+(py-cy)**2<r*r*0.9)return true;
+  }return false;
+}
+// 배치 가능한 칸: 자기 진영 또는 자기 진
+function deployable(side,cx,cy){if(cx<0||cy<0||cx>=F.cols||cy>=F.rows)return false;if(side?cx>=F.zoneE[0]:cx<F.zoneP[1])return true;return F.campMap[side][cx+cy*F.cols]>=0}
+function deployXRange(side){let a=side?F.zoneE[0]:0,b=side?F.cols:F.zoneP[1];const m=F.campMap[side];for(let i=0;i<m.length;i++)if(m[i]>=0){const x=i%F.cols;a=Math.min(a,x);b=Math.max(b,x+1)}return[a,b]}
+function validPlace(sq,x,y,side,ignore){
+  const fm=formation(sq.comp,sq.cols,side?-1:1),e=1e-6;
+  if(x<-e||y<-e||x+fm.w>F.cols+e||y+fm.h>F.rows+e)return false;
+  for(const u of fm.units){const px=x+u.dx,py=y+u.dy,r=TYPES[u.type].size*0.47;
+    if(blockedCircle(px,py,r))return false;
+    for(let cy=Math.floor(py-r);cy<=Math.floor(py+r-1e-6);cy++)for(let cx=Math.floor(px-r);cx<=Math.floor(px+r-1e-6);cx++)if(!deployable(side,cx,cy))return false}
+  const list=side?F.enemySquads:S.squads;
+  for(let i=0;i<list.length;i++){if(i===ignore)continue;const o=list[i];if(!o.placed)continue;const of=formation(o.comp,o.cols,side?-1:1);if(!of.n)continue;
+    if(x<o.x+of.w+0.25&&x+fm.w+0.25>o.x&&y<o.y+of.h+0.25&&y+fm.h+0.25>o.y)return false}
+  return true;
+}
+// 분대 역할: 구성으로 판단 (적 분대는 만들 때 정한 역할을 씀)
+function squadRole(c){const n=sumc(c);if(!n)return'front';
+  if((c.cat||0)*2>=n)return'cat';if(((c.archer||0)+(c.cat||0))*2>=n)return'ranged';
+  if((c.ninja||0)*2>=n)return'ninja';if((c.cav||0)*2>=n)return'flank';return'front'}
+// 자동 배치(우리·적 공용): 역할 + 지형을 보고 자리 선택
+//  전열은 맨 앞(진 포함), 궁수는 그 뒤, 투척기는 더 뒤, 기병은 장애물이 적은 측면, 닌자는 후방 옆
+function deploySmart(list,side,onlyUnplaced){
+  const {cols,rows,T}=F,N=cols*rows,fwd=side?-1:1;   // fwd: 상대 쪽 방향
+  // 칸별 불리함 점수 — 진흙탕: 모두 불리 / 숲: 원거리는 못 쏘니 매우 불리, 근접은 화살을 피하니 약간 유리
+  //                    앞에 호수가 있으면 원거리 유리(근접이 못 건너옴), 벽·성이 앞을 막으면 원거리 불리
+  const penR=new Float32Array(N),penM=new Float32Array(N);
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){const i=x+y*cols,t=T[i];
+    if(t===T_MUD){penR[i]+=4;penM[i]+=4}
+    if(t===T_FOREST){penR[i]+=10;penM[i]-=0.5}
+    for(let k=1;k<=10;k++){const xx=x+fwd*k;if(xx<0||xx>=cols)break;const tt=T[xx+y*cols];if(tt===T_LAKE){penR[i]-=2;break}if(tt===T_WALL||tt===T_CASTLE){penR[i]+=3;break}}}
+  const [x0,x1]=deployXRange(side);
+  const items=list.map((s,i)=>({s,i,fm:formation(s.comp,s.cols,side?-1:1)})).filter(o=>o.fm.n&&!(onlyUnplaced&&o.s.placed));
+  items.forEach(o=>o.s.placed=false);
+  const roleOfItem=o=>side?(o.s.role||squadRole(o.s.comp)):squadRole(o.s.comp);
+  const by=r=>items.filter(o=>roleOfItem(o)===r);
+  const fronts=by('front'),ranged=by('ranged'),cats=by('cat'),guards=by('guard'),flanks=by('flank'),ninjas=by('ninja');
+  const depth=fronts.length?Math.max(...fronts.map(o=>o.fm.w)):0,rDepth=ranged.length?Math.max(...ranged.map(o=>o.fm.w)):0;
+  // 측면 기병은 위/아래 중 장애물이 적은 쪽으로
+  const sideCost=(ya,yb)=>{let c=0;for(let y=Math.floor(ya);y<Math.floor(yb);y++)for(let x=F.zoneP[1];x<F.zoneE[0];x++){const t=T[x+y*cols];if(blockT(t))c+=2;else if(t===T_MUD)c+=1}return c};
+  const topC=sideCost(0,rows*0.3),botC=sideCost(rows*0.7,rows),clear=Math.abs(topC-botC)>rows*cols*0.01;
+  const flankYs=flanks.length>=2&&!clear?[0.12,0.88]:topC<=botC?[0.12,0.3]:[0.88,0.7];
+  const place=(o,off,py,pen)=>{   // off: 맨 앞줄에서 뒤로 몇 칸
+    const {w,h}=o.fm,px=side?x0+off:x1-off-w,c=[];
+    for(let x=x0;x<=x1-w+1e-6;x+=1)for(let y=0;y<=rows-h+1e-6;y+=1){
+      let ps=0;for(const u of o.fm.units)ps+=pen[Math.min(cols-1,Math.floor(x+u.dx))+Math.min(rows-1,Math.floor(y+u.dy))*cols];
+      c.push([x,y,Math.abs(x-px)*3+Math.abs(y+h/2-py)+ps/o.fm.n*3])}
+    c.sort((a,b)=>a[2]-b[2]);
+    for(const [x,y] of c)if(validPlace(o.s,x,y,side,o.i)){o.s.x=x;o.s.y=y;o.s.placed=true;return}
+  };
+  fronts.forEach((o,k)=>place(o,0,rows*(k+1)/(fronts.length+1),penM));
+  ranged.forEach((o,k)=>place(o,depth+1,rows*(k+1)/(ranged.length+1),penR));
+  guards.forEach(o=>place(o,depth+rDepth+2,rows/2,penM));
+  cats.forEach(o=>place(o,depth+rDepth+3,rows/2,penR));
+  flanks.forEach((o,k)=>place(o,1,rows*flankYs[k%flankYs.length],penM));
+  ninjas.forEach(o=>place(o,depth+1,rows*(topC<=botC?0.3:0.7),penM));
+}
+function autoDeploy(list,side,onlyUnplaced){deploySmart(list,side,onlyUnplaced)}
+function deployEnemy(list){deploySmart(list,1,false)}
+function relocateNear(sq,i){
+  if(validPlace(sq,sq.x,sq.y,0,i))return true;
+  const c=[];for(let dy=-10;dy<=10;dy+=0.5)for(let dx=-10;dx<=10;dx+=0.5)c.push([dx,dy,dx*dx+dy*dy]);c.sort((a,b)=>a[2]-b[2]);
+  for(const [dx,dy] of c)if(validPlace(sq,sq.x+dx,sq.y+dy,0,i)){sq.x+=dx;sq.y+=dy;return true}
+  sq.placed=false;return false;
+}
+function assigned(){const a=zero();S.squads.forEach(q=>ORDER.forEach(t=>a[t]+=q.comp[t]||0));return a}
+function poolCounts(){const a=assigned(),p=zero();ORDER.forEach(t=>p[t]=S.army[t]-a[t]);return p}
+function normalizeSquads(){
+  for(const t of ORDER){let over=assigned()[t]-S.army[t];
+    for(let i=S.squads.length-1;i>=0&&over>0;i--){const k=Math.min(over,S.squads[i].comp[t]);S.squads[i].comp[t]-=k;over-=k}}
+  S.squads.forEach(q=>{if(!sumc(q.comp))q.placed=false});
+}
+function autoForm(){
+  const N=S.squads.length;S.squads.forEach(s=>{s.comp=zero();s.placed=false});
+  const present=FRONT.filter(t=>S.army[t]>0);
+  if(!present.length)return;
+  if(N>=present.length){
+    const al={};present.forEach(t=>al[t]=1);let extra=N-present.length;
+    while(extra>0){const t=present.reduce((b,t)=>S.army[t]/al[t]>S.army[b]/al[b]?t:b);if(S.army[t]/al[t]<6)break;al[t]++;extra--}
+    let si=0;for(const t of present){const k=al[t],n=S.army[t];for(let i=0;i<k;i++){S.squads[si].comp[t]=Math.floor(n/k)+(i<n%k?1:0);si++}}
+  }else{
+    const list=[];for(const t of FRONT)for(let i=0;i<S.army[t];i++)list.push(t);
+    const n=list.length;let p=0;for(let i=0;i<N;i++){const m=Math.floor(n/N)+(i<n%N?1:0);for(let j=0;j<m;j++)S.squads[i].comp[list[p++]]++}
+  }
+  S.squads.forEach(s=>s.cols=autoCols(sumc(s.comp)));
+  autoDeploy(S.squads,0,false);
+}
+function afterFormChange(sq){
+  const n=sumc(sq.comp);sq.cols=clamp(sq.cols,1,Math.max(1,n));
+  if(!n){sq.placed=false;return}
+  if(sq.placed&&!relocateNear(sq,S.squads.indexOf(sq)))toast('대형이 커져서 배치가 해제되었습니다');
+}
+// ---- 편의 기능 ----
+const tallCols=n=>Math.max(1,Math.ceil(Math.sqrt(n/4))),sqrCols=n=>Math.max(1,Math.ceil(Math.sqrt(n/2)));
+// 역할별 편성: 분대 수도 알아서 — 전열(대방패·탱커·보병) 25명당 1개(최대 4), 궁수 12명당 1개, 투척기 1개, 기병 6명 이상이면 2개, 닌자 1개
+function smartForm(){
+  const A=S.army,out=[],mk=(c,fn)=>{const n=sumc(c);if(n){const q=mkSquad();q.comp=c;q.cols=fn(n);out.push(q)}};
+  const fN=A.tank+A.hex+A.inf;
+  if(fN){const k=clamp(Math.round(fN/25),1,4),T=splitN(A.tank,k),H=splitN(A.hex,k),I=splitN(A.inf,k);
+    for(let i=0;i<k;i++){const c=zero();c.tank=T[i];c.hex=H[i];c.inf=I[i];mk(c,tallCols)}}
+  if(A.archer)splitN(A.archer,Math.ceil(A.archer/12)).forEach(m=>{const c=zero();c.archer=m;mk(c,sqrCols)});
+  if(A.cat){const c=zero();c.cat=A.cat;mk(c,sqrCols)}
+  if(A.cav)splitN(A.cav,A.cav>=6?2:1).forEach(m=>{const c=zero();c.cav=m;mk(c,sqrCols)});
+  if(A.ninja){const c=zero();c.ninja=A.ninja;mk(c,sqrCols)}
+  S.squads=out.length?out:[mkSquad()];selSquad=0;
+}
+// 새로 산 병사 자동 편입: 같은 역할 분대(같은 병종 우선, 작은 분대부터) → 빈 분대 → 새 분대
+const ROLE_CAP={front:40,ranged:15,cat:6,flank:12,ninja:10};
+function enlist(t,k){
+  k=Math.min(k,poolCounts()[t]);if(k<=0)return[];
+  const role=roleOf(t),hit=new Map();
+  for(let j=0;j<k;j++){
+    let cand=S.squads.filter(q=>sumc(q.comp)&&squadRole(q.comp)===role&&sumc(q.comp)<ROLE_CAP[role]);
+    const same=cand.filter(q=>q.comp[t]>0);if(same.length)cand=same;
+    let q=cand.sort((a,b)=>sumc(a.comp)-sumc(b.comp))[0];
+    if(!q)q=S.squads.find(s=>!sumc(s.comp));
+    if(!q){if(S.squads.length>=30)break;q=mkSquad();S.squads.push(q)}
+    if(!hit.has(q))hit.set(q,sumc(q.comp)===0);
+    q.comp[t]++;
+  }
+  for(const [q,wasEmpty] of hit){const n=sumc(q.comp);
+    if(wasEmpty)q.cols=(role==='front'?tallCols:sqrCols)(n);
+    else while(Math.ceil(n/q.cols)>Math.max(8,(F?F.rows:30)*0.5)&&q.cols<n)q.cols++;   // 너무 길어지면 한 줄 더
+    if(q.placed&&!relocateNear(q,S.squads.indexOf(q)))q.placed=false}
+  return [...hit.keys()].map(q=>S.squads.indexOf(q)+1);
+}
+// 진 자동 설치: 우리 진영 바로 앞에 붙여서 세로로 길게 (배치 구역이 앞으로 넓어지도록)
+//   keepPlaced: 이미 설치한 진은 그대로 두고 남은 칸·미설치 진만 설치
+function autoCamps(keepPlaced){
+  if(!S.campCells)return 0;
+  if(!keepPlaced){const m=S.campCells<=25?1:Math.min(4,Math.ceil(S.campCells/30));S.camps=splitN(S.campCells,m).map(n=>Object.assign(mkCamp(),{n}));selCamp=0}
+  else{const left=campPool();if(left>0){const e=S.camps.find(c=>!c.n);if(e)e.n=left;else S.camps.push(Object.assign(mkCamp(),{n:left}))}}
+  const b=campBand(0),todo=S.camps.map((c,i)=>i).filter(i=>S.camps[i].n&&!(keepPlaced&&S.camps[i].placed));
+  todo.forEach(i=>S.camps[i].placed=false);rebuildCampMaps(0);
+  todo.forEach((i,k)=>{const c=S.camps[i],py=F.rows*(k+1)/(todo.length+1);
+    const w0=clamp(Math.round(Math.sqrt(c.n/3)),1,Math.max(1,b[1]-b[0]+1));
+    for(const w of [w0,w0+1,w0+2,w0-1,1]){if(w<1||c.placed)continue;c.cols=Math.min(w,c.n);const d=campDims(c);
+      const cand=[];for(let x=b[0];x<=b[1]-d.c+1;x++)for(let y=0;y<=F.rows-d.r;y++)cand.push([x,y,(x-b[0])*2+Math.abs(y+d.r/2-py)]);
+      cand.sort((p,q)=>p[2]-q[2]);
+      for(const [x,y] of cand)if(validCamp(c,x,y,0,i)){c.x=x;c.y=y;c.placed=true;break}}
+    if(c.placed)rebuildCampMaps(0);
+  });
+  afterCampChange();
+  return S.camps.filter(c=>c.placed&&c.n).length;
+}
+// 원클릭 자동 준비: 역할별 편성 → (진이 있으면) 남은 진 설치 → 역할·지형 보고 배치
+function quickReady(){
+  normalizeSquads();
+  if(!sumc(S.army)){toast('먼저 ① 모집에서 병사를 구매하세요');return false}
+  smartForm();if(S.campCells)autoCamps(true);deploySmart(S.squads,0,false);
+  const n=S.squads.filter(q=>sumc(q.comp)).length,un=S.squads.filter(q=>sumc(q.comp)&&!q.placed).length;
+  toast(`분대 ${n}개 편성${S.campCells?` · 진 ${S.camps.filter(c=>c.placed&&c.n).length}개 설치`:''} · 배치 완료${un?` (분대 ${un}개는 자리가 없어 미배치)`:''}`);
+  return true;
+}
+function autoPlan(){
+  const mine=S.squads.filter(q=>q.placed&&sumc(q.comp)),opp=F.enemySquads.filter(q=>q.placed&&sumc(q.comp));
+  if(!mine.length)return 0;planSquads(mine,0,opp);return mine.length;
+}
+
+// ================= 레이아웃 / 그리기 =================
+const cv=$('#cv'),ctx=cv.getContext('2d'),tc=document.createElement('canvas'),tctx=tc.getContext('2d');
+const L={cell:10,ox:0,oy:0,W:0,H:0,dpr:1};
+const V={zoom:1,wx:null,wy:null};   // 확대 배율, 화면 중앙에 오는 전쟁터 좌표
+function layout(){
+  const w=$('#fieldWrap'),W=w.clientWidth,H=w.clientHeight,d=window.devicePixelRatio||1;
+  cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';Object.assign(L,{W,H,dpr:d});
+  if(F){L.fit=Math.min((W-20)/F.cols,(H-20)/F.rows);applyView()}
+}
+function applyView(){
+  if(!F||!L.fit)return;
+  if(V.wx===null){V.wx=F.cols/2;V.wy=F.rows/2}
+  L.cell=L.fit*V.zoom;
+  const hw=L.W/2/L.cell,hh=L.H/2/L.cell;
+  V.wx=F.cols<=hw*2?F.cols/2:clamp(V.wx,hw,F.cols-hw);
+  V.wy=F.rows<=hh*2?F.rows/2:clamp(V.wy,hh,F.rows-hh);
+  L.ox=L.W/2-V.wx*L.cell;L.oy=L.H/2-V.wy*L.cell;
+  const zl=$('#zoomLbl');if(zl)zl.textContent=Math.round(V.zoom*100)+'%';
+}
+function setZoom(z,sx,sy){   // (sx,sy) 화면 지점을 기준으로 확대
+  if(!F)return;z=clamp(z,1,8);if(sx===undefined){sx=L.W/2;sy=L.H/2}
+  const px=(sx-L.ox)/L.cell,py=(sy-L.oy)/L.cell,c=L.fit*z;
+  V.zoom=z;V.wx=px-(sx-L.W/2)/c;V.wy=py-(sy-L.H/2)/c;applyView();
+}
+function resetView(){V.zoom=1;V.wx=null;applyView()}
+function hash2(x,y){let h=x*374761393+y*668265263;h=(h^(h>>>13))*1274126177;return((h^(h>>>16))>>>0)/4294967296}
+function terrainCell(){return Math.min(L.cell,4096/(F.cols*L.dpr),4096/(F.rows*L.dpr))}
+function renderTerrain(){
+  const c=terrainCell(),d=L.dpr,{cols,rows,T}=F;F.tcCell=c;
+  tc.width=Math.max(1,Math.ceil(cols*c*d));tc.height=Math.max(1,Math.ceil(rows*c*d));tctx.setTransform(d,0,0,d,0,0);
+  tctx.fillStyle='#cfdcae';tctx.fillRect(0,0,cols*c,rows*c);
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+    const t=T[x+y*cols],X=x*c,Y=y*c,h=hash2(x,y);
+    if(t===T_GRASS){if((x+y)%2){tctx.fillStyle='rgba(0,0,0,0.028)';tctx.fillRect(X,Y,c,c)}continue}
+    tctx.fillStyle=TCOL[t];tctx.fillRect(X,Y,c+0.6,c+0.6);
+    if(c<4)continue;
+    if(t===T_FOREST){tctx.fillStyle='#336f2c';tctx.beginPath();tctx.arc(X+c*(0.35+h*0.3),Y+c*(0.35+hash2(y,x)*0.3),c*0.3,0,7);tctx.fill()}
+    else if(t===T_MUD){tctx.fillStyle='#735a3c';tctx.beginPath();tctx.arc(X+c*(0.2+h*0.6),Y+c*(0.2+hash2(y,x)*0.6),c*0.12,0,7);tctx.fill()}
+    else if(t===T_LAKE&&h<0.25){tctx.strokeStyle='rgba(255,255,255,0.45)';tctx.lineWidth=1;tctx.beginPath();tctx.moveTo(X+c*.2,Y+c*.5);tctx.quadraticCurveTo(X+c*.5,Y+c*.3,X+c*.8,Y+c*.5);tctx.stroke()}
+    else if(t===T_WALL){tctx.strokeStyle='rgba(0,0,0,0.35)';tctx.lineWidth=1;tctx.strokeRect(X+.5,Y+.5,c-1,c-1)}
+    else if(t===T_RUBBLE){tctx.fillStyle='#8e826e';tctx.fillRect(X+c*h*0.6,Y+c*hash2(y,x)*0.6,c*0.3,c*0.25)}
+  }
+  for(const k of F.castles){if(!k.alive)continue;
+    const X=k.x0*c,Y=k.y0*c,W=(k.x1-k.x0)*c,H=(k.y1-k.y0)*c;
+    tctx.strokeStyle='#4d4336';tctx.lineWidth=Math.max(2,c*0.25);tctx.strokeRect(X,Y,W,H);
+    tctx.fillStyle='#6d604f';for(let x=k.x0;x<k.x1;x++){tctx.fillRect(x*c+c*0.15,Y-c*0.35,c*0.5,c*0.35);tctx.fillRect(x*c+c*0.15,Y+H,c*0.5,c*0.35)}
+    tctx.fillStyle='#4d4336';tctx.fillRect(X+W/2-c*0.08,Y+H/2-c*1.2,c*0.16,c*1.2);
+    tctx.fillStyle=RED;tctx.beginPath();tctx.moveTo(X+W/2,Y+H/2-c*1.2);tctx.lineTo(X+W/2+c*0.8,Y+H/2-c*0.95);tctx.lineTo(X+W/2,Y+H/2-c*0.7);tctx.fill();
+  }
+  if(c>=8){tctx.strokeStyle='rgba(0,0,0,0.06)';tctx.lineWidth=1;tctx.beginPath();
+    for(let x=0;x<=cols;x++){tctx.moveTo(x*c,0);tctx.lineTo(x*c,rows*c)}for(let y=0;y<=rows;y++){tctx.moveTo(0,y*c);tctx.lineTo(cols*c,y*c)}tctx.stroke()}
+  F.dirty=false;
+}
+const SX=x=>L.ox+x*L.cell, SY=y=>L.oy+y*L.cell;
+function drawFlag(x,y,label,color,alpha=1,big=false){
+  const X=SX(x),Y=SY(y),s=Math.max(big?16:13,L.cell*1.5);
+  ctx.globalAlpha=alpha;ctx.strokeStyle='#222';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(X,Y);ctx.lineTo(X,Y-s);ctx.stroke();
+  ctx.fillStyle=color;ctx.fillRect(X,Y-s,s*0.85,s*0.55);ctx.strokeStyle='#0006';ctx.lineWidth=1;ctx.strokeRect(X,Y-s,s*0.85,s*0.55);
+  ctx.fillStyle='#fff';ctx.font=`bold ${Math.round(s*0.4)}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,X+s*0.42,Y-s+s*0.28);
+  ctx.fillStyle='#222';ctx.beginPath();ctx.arc(X,Y,2,0,7);ctx.fill();ctx.globalAlpha=1;
+}
+function flagOrder(sx,sy,flags){const rest=flags.slice(),out=[];let x=sx,y=sy;
+  while(rest.length){let bi=0,bd=1e9;rest.forEach((f,i)=>{const d=Math.hypot(f.x-x,f.y-y);if(d<bd){bd=d;bi=i}});const f=rest.splice(bi,1)[0];out.push(f);x=f.x;y=f.y}return out}
+function squadCenter(q,side){const fm=formation(q.comp,q.cols,side?-1:1);return{x:q.x+fm.w/2,y:q.y+fm.h/2,fm}}
+function badge(X,Y,txt,col){const s=Math.max(9,Math.min(14,L.cell*0.75));ctx.font=`bold ${s}px sans-serif`;const w=ctx.measureText(txt).width+8;
+  ctx.fillStyle=col;ctx.fillRect(X,Y-s-4,w,s+4);ctx.fillStyle='#fff';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(txt,X+4,Y-s/2-2)}
+function drawSquadStatic(q,side,idx,sel,bad){
+  const fm=formation(q.comp,q.cols,side?-1:1),c=L.cell;if(!fm.n)return;
+  for(const u of fm.units){const d=TYPES[u.type];
+    drawShape(ctx,d.shape,SX(q.x+u.dx),SY(q.y+u.dy),d.size*c,bad?'#f0a59c':side?RED:BLUE,bad?'#c00':side?RED_S:BLUE_S,side?Math.PI:0)}
+  if(sel){ctx.setLineDash([5,4]);ctx.strokeStyle=bad?'#ff4':'#fff';ctx.lineWidth=2;ctx.strokeRect(SX(q.x)-3,SY(q.y)-3,fm.w*c+6,fm.h*c+6);ctx.setLineDash([])}
+  badge(SX(q.x),SY(q.y)-1,(side?'적':'')+(idx+1),side?RED_S:BLUE_S);
+}
+function draw(){
+  const {dpr}=L;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#232a34';ctx.fillRect(0,0,L.W,L.H);
+  if(!F)return;if(F.dirty||F.tcCell!==terrainCell())renderTerrain();
+  const c=L.cell;ctx.drawImage(tc,L.ox,L.oy,F.cols*c,F.rows*c);
+  if(S.step<4){
+    ctx.fillStyle='rgba(59,125,221,0.13)';ctx.fillRect(SX(F.zoneP[0]),SY(0),(F.zoneP[1]-F.zoneP[0])*c,F.rows*c);
+    ctx.fillStyle='rgba(224,72,62,0.10)';ctx.fillRect(SX(F.zoneE[0]),SY(0),(F.zoneE[1]-F.zoneE[0])*c,F.rows*c);
+    ctx.setLineDash([6,5]);ctx.lineWidth=1.5;ctx.strokeStyle='rgba(59,125,221,0.8)';ctx.strokeRect(SX(F.zoneP[0])+1,SY(0)+1,(F.zoneP[1]-F.zoneP[0])*c-2,F.rows*c-2);
+    ctx.strokeStyle='rgba(224,72,62,0.7)';ctx.strokeRect(SX(F.zoneE[0])+1,SY(0)+1,(F.zoneE[1]-F.zoneE[0])*c-2,F.rows*c-2);ctx.setLineDash([]);
+  }
+  drawCamps();
+  // 성 체력
+  for(const k of F.castles){if(!k.alive)continue;const hp=B?k.hp:k.maxHp,X=SX(k.x0),W=(k.x1-k.x0)*c,Y=SY(k.y0)-Math.max(8,c*0.9);
+    ctx.fillStyle='#000a';ctx.fillRect(X,Y,W,5);ctx.fillStyle=k.flash>0?'#fff':'#ffb347';ctx.fillRect(X,Y,W*hp/k.maxHp,5)}
+  if(S.step<4)drawPrep();else drawBattle();
+}
+function drawCamps(){
+  const c=L.cell,campMode=S.step===2&&editMode==='camp';
+  if(campMode){   // 진을 칠 수 있는 구역(초록 점선)과 적 진 주변 금지 구역
+    const b=campBand(0);ctx.fillStyle='rgba(80,200,120,0.08)';ctx.fillRect(SX(b[0]),SY(0),(b[1]-b[0]+1)*c,F.rows*c);
+    ctx.setLineDash([6,5]);ctx.lineWidth=1.5;ctx.strokeStyle='rgba(60,170,90,0.9)';ctx.strokeRect(SX(b[0])+1,SY(0)+1,(b[1]-b[0]+1)*c-2,F.rows*c-2);ctx.setLineDash([]);
+    const nr=F.campNear[1];ctx.fillStyle='rgba(224,72,62,0.16)';
+    for(let y=0;y<F.rows;y++)for(let x=b[0];x<=b[1];x++)if(nr[x+y*F.cols])ctx.fillRect(SX(x),SY(y),c,c);
+  }
+  const one=(list,fill,stroke,side)=>list.forEach((cp,i)=>{if(!cp.placed||!cp.n)return;
+    const bad=side===0&&drag&&drag.kind==='camp'&&drag.i===i&&!drag.valid;
+    ctx.fillStyle=bad?'rgba(240,110,100,0.8)':fill;ctx.strokeStyle=bad?'#c00':stroke;ctx.lineWidth=1;
+    for(const [x,y] of campCellsOf(cp)){ctx.fillRect(SX(x),SY(y),c,c);if(c>=6)ctx.strokeRect(SX(x)+0.5,SY(y)+0.5,c-1,c-1)}
+    if(campMode&&side===0){if(i===selCamp){const d=campDims(cp);ctx.setLineDash([5,4]);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(SX(cp.x)-2,SY(cp.y)-2,d.c*c+4,d.r*c+4);ctx.setLineDash([])}
+      badge(SX(cp.x),SY(cp.y)-1,'진'+(i+1),'#3f78c4')}
+  });
+  one(F.enemyCamps,'#ffc4bd','#e08c82',1);one(S.camps,'#b5d6ff','#7fb0ee',0);
+}
+function drawPrep(){
+  const c=L.cell;
+  if(S.step===3&&showRange){
+    for(const q of F.enemySquads){const fm=formation(q.comp,q.cols,-1);
+      for(const u of fm.units){const d=TYPES[u.type];if(!d.ranged)continue;ctx.beginPath();ctx.arc(SX(q.x+u.dx),SY(q.y+u.dy),d.range*c,0,7);ctx.fillStyle=u.type==='cat'?'rgba(255,120,0,0.035)':'rgba(224,72,62,0.05)';ctx.fill()}}
+  }
+  F.enemySquads.forEach((q,i)=>q.placed&&drawSquadStatic(q,1,i,false,false));
+  S.squads.forEach((q,i)=>{if(!q.placed||!sumc(q.comp))return;const bad=drag&&!drag.valid&&(drag.kind==='all'||drag.kind==='squad'&&drag.i===i);drawSquadStatic(q,0,i,i===selSquad&&S.step>=2,bad)});
+  if(S.step===3){
+    S.squads.forEach((q,i)=>{if(!q.placed||!sumc(q.comp)||!q.flags.length)return;const sel=i===selSquad,{x,y}=squadCenter(q,0),ord=flagOrder(x,y,q.flags);
+      ctx.globalAlpha=sel?0.9:0.35;ctx.strokeStyle=BLUE;ctx.lineWidth=sel?2.5:1.5;ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(SX(x),SY(y));ord.forEach(f=>ctx.lineTo(SX(f.x),SY(f.y)));ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+      ord.forEach((f,k)=>drawFlag(f.x,f.y,String(i+1),sel?BLUE:'#6f8fbf',sel?1:0.55,sel));
+      if(sel)ord.forEach((f,k)=>{ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText('#'+(k+1),SX(f.x),SY(f.y)+10)});
+    });
+  }
+}
+function drawBattle(){
+  const c=L.cell;
+  for(const q of B.squads){if(q.side!==0||!q.units.some(u=>u.alive))continue;const fl=(q.cur?[q.cur]:[]).concat(q.flags);fl.forEach(f=>drawFlag(f.x,f.y,String(q.label),BLUE,0.45))}
+  for(const u of B.units){if(!u.alive)continue;const d=u.d,X=SX(u.x),Y=SY(u.y),sz=d.size*c;
+    drawShape(ctx,d.shape,X,Y,sz,u.flash>0?'#fff':u.side?RED:BLUE,u.side?RED_S:BLUE_S,u.face>0?0:Math.PI);
+    if(u.hp<d.hp&&c>=4){const w=sz*0.9;ctx.fillStyle='#000a';ctx.fillRect(X-w/2,Y-sz*0.62-3,w,2.5);ctx.fillStyle=u.hp/d.hp>0.5?'#6fdc6f':u.hp/d.hp>0.25?'#ffd166':'#ff6a5a';ctx.fillRect(X-w/2,Y-sz*0.62-3,w*u.hp/d.hp,2.5)}}
+  for(const p of B.proj){
+    if(p.k==='arrow')drawShape(ctx,'triangle',SX(p.x),SY(p.y),TYPES.archer.size*c*0.5,'#8a8a8a','#555',p.ang);
+    else{const s=TYPES.cat.size*c*0.8;ctx.fillStyle='rgba(0,0,0,0.2)';ctx.beginPath();ctx.ellipse(SX(p.x),SY(p.y),s*0.4,s*0.2,0,0,7);ctx.fill();
+      drawShape(ctx,'pentagon',SX(p.x),SY(p.y-p.h),s,'#7d7d7d','#4a4a4a')}}
+  for(const f of B.fx){const k=f.t/f.T;ctx.globalAlpha=Math.max(0,1-k);
+    if(f.k==='ring'){ctx.strokeStyle=f.col;ctx.lineWidth=2;ctx.beginPath();ctx.arc(SX(f.x),SY(f.y),Math.max(1,lerp(f.r0,f.r1,k)*c),0,7);ctx.stroke()}
+    else if(f.k==='death')drawShape(ctx,TYPES[f.type].shape,SX(f.x),SY(f.y),TYPES[f.type].size*c*(1-k*0.6),f.side?RED:BLUE,null);
+    else if(f.k==='hit'){ctx.strokeStyle='#fff';ctx.lineWidth=1.5;const s=c*0.35;ctx.beginPath();ctx.moveTo(SX(f.x)-s,SY(f.y)-s);ctx.lineTo(SX(f.x)+s,SY(f.y)+s);ctx.stroke()}
+    ctx.globalAlpha=1}
+  if(B.paused){ctx.fillStyle='#000a';ctx.fillRect(10,10,96,30);ctx.fillStyle='#fff';ctx.font='bold 15px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('⏸ 일시정지',58,25)}
+}
+
+// ================= 적 작전 AI =================
+function dominant(c){let b='inf',v=-1;for(const t of ORDER)if(c[t]>v){v=c[t];b=t}return b}
+function fpoint(x,y){x=clamp(x,1,F.cols-1);y=clamp(y,1,F.rows-1);const i=idxOf(x,y);if(passI(i,false))return{x,y};const j=nearestPassI(i,false);return j<0?{x,y}:{x:j%F.cols+.5,y:Math.floor(j/F.cols)+.5}}
+function planEnemy(pSquads){planSquads(F.enemySquads,1,pSquads)}
+// 작전 AI (적군, 그리고 우리 편 '자동 작전' 공용): 역할에 따라 깃발·우선 대상·도착 후 행동을 정함
+function planSquads(list,side,opp){
+  const pc=zero(),fwd=side?-1:1;   // fwd: 상대 쪽 방향
+  const pinfo=opp.map(s=>{ORDER.forEach(t=>pc[t]+=s.comp[t]||0);const {x,y}=squadCenter(s,1-side);return{cx:x,cy:y,n:sumc(s.comp),ranged:(s.comp.archer||0)+(s.comp.cat||0)*2}});
+  const most=ex=>ORDER.filter(t=>!ex.includes(t)&&pc[t]>0).sort((a,b)=>pc[b]-pc[a])[0]||'none';
+  const dist=(p,x,y)=>Math.hypot(p.cx-x,p.cy-y);
+  for(const s of list){
+    const {x:cx,y:cy}=squadCenter(s,side),role=side?(s.role||roleOf(dominant(s.comp))):squadRole(s.comp);
+    s.flags=[];s.after='charge';s.priority='none';
+    if(!pinfo.length)continue;
+    const near=pinfo.reduce((b,p)=>dist(p,cx,cy)<dist(b,cx,cy)?p:b);
+    if(side&&S.stage<=3){s.flags=[fpoint(near.cx,near.cy)];continue}     // 적 초반: 가장 가까운 분대로 곧장 돌격
+    // 상대 후방(원거리가 많은 분대, 없으면 가장 뒤쪽 분대), 같은 높이에 마주 선 분대, 가장 큰 분대
+    const rear=pinfo.filter(p=>p.ranged>0).sort((a,b)=>b.ranged-a.ranged)[0]||pinfo.reduce((b,p)=>(p.cx-b.cx)*fwd>0?p:b);
+    const facing=pinfo.reduce((b,p)=>Math.abs(p.cy-cy)<Math.abs(b.cy-cy)?p:b);
+    const big=pinfo.reduce((b,p)=>p.n>b.n?p:b);
+    switch(role){
+      case 'front':   // 전열: 마주 선 분대 쪽으로 중간까지 전진한 뒤 돌격
+        s.flags=[fpoint((cx+facing.cx)/2,(cy+facing.cy)/2)];break;
+      case 'guard':   // 호위: 원거리 부대 앞을 지키다가 기병·닌자가 오면 먼저 처리
+        s.flags=[fpoint(cx+4*fwd,cy)];s.after='hold';s.priority=pc.cav?'cav':pc.ninja?'ninja':'none';break;
+      case 'ranged':  // 궁수: 전열 뒤를 따라가며 사거리 안에서 사격
+        s.flags=[fpoint(cx+(facing.cx-cx)*0.35,cy+(facing.cy-cy)*0.3)];
+        s.priority=pc.archer?'archer':pc.cav?'cav':most(['tank','hex']);break;
+      case 'cat':{    // 투척기: 가장 큰(밀집한) 분대가 사거리 13 안에 들도록 자리 잡기
+        const d=dist(big,cx,cy),t=d>13?(d-13)/d:0;
+        s.flags=[fpoint(cx+(big.cx-cx)*t,cy+(big.cy-cy)*t)];s.priority=most(['tank','hex']);break}
+      case 'flank':{  // 기병: 가장자리로 돌아서 우리 후방(원거리)을 기습
+        const ey=(side?cy:(cy+rear.cy)/2)<F.rows/2?2:F.rows-2;   // 우리 기병은 목표 쪽 가장자리로 돌아감
+        s.flags=[fpoint((cx+rear.cx)/2-3*fwd,ey),fpoint(rear.cx,rear.cy)];
+        s.priority=pc.archer?'archer':pc.cat?'cat':'none';break}
+      case 'ninja':   // 닌자: 벽을 넘어 곧장 우리 후방으로
+        s.flags=[fpoint(rear.cx,rear.cy)];s.priority=pc.cat?'cat':pc.archer?'archer':'none';break;
+      default:s.flags=[fpoint(near.cx,near.cy)];
+    }
+    // 우리 편 자동 작전: 시뮬레이션해 보니 분대가 따로 움직이면 각개격파 당해서 더 졌음
+    //  → 우선 공격 대상만 역할에 맞게 정하고 다 함께 돌격, 벽을 넘는 닌자만 적 후방으로 침투
+    if(!side&&role!=='ninja')s.flags=[];
+  }
+}
+
+// ================= 전투 시뮬레이션 =================
+function startBattle(){
+  const active=S.squads.map((s,i)=>({s,i})).filter(o=>o.s.placed&&sumc(o.s.comp)>0);
+  if(!active.length){toast('출전할 분대가 없습니다');return}
+  buildField();   // 성·지형을 원래 상태로
+  const act2=S.squads.map((s,i)=>({s,i})).filter(o=>o.s.placed&&sumc(o.s.comp)>0);
+  planEnemy(act2.map(o=>o.s));
+  B={units:[],proj:[],fx:[],time:0,speed:B?B.speed:1,paused:false,squads:[],over:false,side:[[],[]],uid:0};
+  const mk=(sq,side,label)=>{
+    const fm=formation(sq.comp,sq.cols,side?-1:1);
+    const bs={side,label,flags:sq.flags.map(f=>({x:f.x,y:f.y})),cur:null,after:sq.after||'charge',priority:sq.priority||'none',units:[],stuck:0,best:1e9,march:1,src:sq};
+    for(const u of fm.units){const d=TYPES[u.type];
+      const unit={id:B.uid++,side,type:u.type,d,x:sq.x+u.dx,y:sq.y+u.dy,r:d.size*0.47,hp:d.hp,sq:bs,offx:u.dx-fm.w/2,offy:u.dy-fm.h/2,
+        cd:Math.random()*d.cd,rt:Math.random()*0.3,target:null,gt:null,moved:0,flash:0,face:side?-1:1,alive:true,wpT:0,wpG:-1,direct:true};
+      bs.units.push(unit);B.units.push(unit);B.side[side].push(unit)}
+    B.squads.push(bs);
+  };
+  act2.forEach(o=>mk(o.s,0,o.i+1));F.enemySquads.forEach((s,i)=>mk(s,1,i+1));
+  S.step=4;renderPanel();trumpet();
+}
+function inT(u,t){return F.T[idxOf(u.x,u.y)]===t}
+function los(x0,y0,x1,y1,ignore=-1){
+  const dx=x1-x0,dy=y1-y0,n=Math.ceil(Math.hypot(dx,dy)/0.3),c0=idxOf(x0,y0),c1=idxOf(x1,y1);
+  for(let i=1;i<n;i++){const ci=idxOf(x0+dx*i/n,y0+dy*i/n);if(ci===c0||ci===c1)continue;const t=F.T[ci];if(t===T_WALL||(t===T_CASTLE&&F.cid[ci]!==ignore))return false}
+  return true;
+}
+function lineClear(u,gx,gy){
+  const dx=gx-u.x,dy=gy-u.y,n=Math.ceil(Math.hypot(dx,dy)/0.4),c0=idxOf(u.x,u.y),cl=!!u.d.climb;
+  for(let i=1;i<=n;i++){const ci=idxOf(u.x+dx*i/n,u.y+dy*i/n);if(ci!==c0&&!passI(ci,cl))return false}return true;
+}
+function nearestPassI(i,climb){
+  const {cols,rows}=F,x0=i%cols,y0=(i-x0)/cols;
+  for(let r=1;r<25;r++){let best=-1,bd=1e9;
+    for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const x=x0+dx,y=y0+dy;if(x<0||y<0||x>=cols||y>=rows)continue;const j=x+y*cols;
+      if(passI(j,climb)){const d=dx*dx+dy*dy;if(d<bd){bd=d;best=j}}}
+    if(best>=0)return best}
+  return -1;
+}
+function flowField(gi,climb){
+  const key=gi*2+(climb?1:0);let f=F.flow.get(key);if(f)return f;
+  if(F.flow.size>300)F.flow.clear();
+  const {cols,rows}=F,N=cols*rows;f=new Int32Array(N).fill(-1);
+  let s=gi;if(!passI(s,climb))s=nearestPassI(s,climb);
+  if(s>=0){const q=new Int32Array(N);let h=0,t=0;f[s]=0;q[t++]=s;
+    while(h<t){const i=q[h++],x=i%cols,y=(i-x)/cols,nd=f[i]+1;
+      if(x>0&&f[i-1]<0&&passI(i-1,climb)){f[i-1]=nd;q[t++]=i-1}
+      if(x<cols-1&&f[i+1]<0&&passI(i+1,climb)){f[i+1]=nd;q[t++]=i+1}
+      if(y>0&&f[i-cols]<0&&passI(i-cols,climb)){f[i-cols]=nd;q[t++]=i-cols}
+      if(y<rows-1&&f[i+cols]<0&&passI(i+cols,climb)){f[i+cols]=nd;q[t++]=i+cols}}}
+  F.flow.set(key,f);return f;
+}
+function moveTo(u,gx,gy,spd,dt){
+  gx=clamp(gx,0.5,F.cols-0.5);gy=clamp(gy,0.5,F.rows-0.5);
+  const ci=idxOf(u.x,u.y),v=spd*SPEED*(F.T[ci]===T_MUD?0.5:1)*dt,gci=idxOf(gx,gy),climb=!!u.d.climb;
+  let wx=gx,wy=gy;u.wpT-=dt;
+  if(u.wpT<=0||u.wpG!==gci){u.wpT=0.25+Math.random()*0.1;u.wpG=gci;u.direct=lineClear(u,gx,gy)}
+  if(!u.direct){const f=flowField(gci,climb),cd=f[ci];
+    if(cd>0){const {cols,rows}=F,x=ci%cols,y=(ci-x)/cols;let bn=-1,bv=cd;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=cols||ny>=rows)continue;
+        const v2=f[nx+ny*cols];if(v2<0||v2>=bv)continue;if(dx&&dy&&(f[x+dx+y*cols]<0||f[x+(y+dy)*cols]<0))continue;bv=v2;bn=nx+ny*cols}
+      if(bn>=0){wx=bn%cols+.5;wy=Math.floor(bn/cols)+.5}}}
+  const dx=wx-u.x,dy=wy-u.y,dist=Math.hypot(dx,dy);if(dist<0.03)return;
+  const s=Math.min(v,dist);u.x+=dx/dist*s;u.y+=dy/dist*s;u.moved+=s;if(Math.abs(dx)>0.05)u.face=Math.sign(dx);
+}
+function canHit(u,e){
+  if(u.d.ranged&&inT(e,T_FOREST))return false;
+  if((u.d.ranged||u.type==='hex')&&!los(u.x,u.y,e.x,e.y))return false;
+  return true;
+}
+function castleTarget(u){
+  if(u.side!==0)return null;let best=null,bd=1e9;
+  for(const k of F.castles){if(!k.alive)continue;const px=clamp(u.x,k.x0,k.x1),py=clamp(u.y,k.y0,k.y1),d=Math.hypot(u.x-px,u.y-py);
+    if(d>u.d.detect||d>=bd)continue;if(u.d.ranged&&!los(u.x,u.y,px,py,k.id))continue;bd=d;best={castle:k}}
+  return best;
+}
+function pickTarget(u,exclude){
+  const d=u.d;if(d.ranged&&inT(u,T_FOREST))return null;
+  const pr=u.sq.priority,ninja=u.type==='ninja';
+  if(pr==='castle'){const c=castleTarget(u);if(c)return c}
+  let best=null,bd=1e9,bp=null,bpd=1e9;
+  for(const e of B.side[1-u.side]){if(!e.alive||e===exclude)continue;
+    const dist=Math.hypot(e.x-u.x,e.y-u.y);if(dist>d.detect+e.r)continue;
+    let dd=dist;if(d.minRange&&dist<d.minRange)dd+=50;
+    const isP=(pr!=='none'&&pr!=='castle')?e.type===pr:(ninja&&(e.type==='archer'||e.type==='cat'));
+    if(!(dd<bd||(isP&&dd<bpd)))continue;
+    if(!canHit(u,e))continue;
+    if(dd<bd){bd=dd;best=e}if(isP&&dd<bpd){bpd=dd;bp=e}}
+  return bp||best||castleTarget(u);
+}
+function validTarget(u,t){
+  if(t.castle)return t.castle.alive;
+  if(!t.alive)return false;
+  if(Math.hypot(t.x-u.x,t.y-u.y)>u.d.detect*1.4+t.r)return false;
+  if(u.d.ranged&&inT(u,T_FOREST))return false;
+  return canHit(u,t);
+}
+function nearestEnemy(u){let b=null,bd=1e9;for(const e of B.side[1-u.side]){if(!e.alive)continue;const d=(e.x-u.x)**2+(e.y-u.y)**2;if(d<bd){bd=d;b=e}}return b}
+function ninjaHop(u,cur){
+  const c=B.side[1-u.side].filter(e=>e.alive&&e!==cur&&Math.hypot(e.x-u.x,e.y-u.y)<6);if(!c.length)return null;
+  const back=c.filter(e=>e.type==='archer'||e.type==='cat'),pool=back.length?back:c;return pool[Math.floor(Math.random()*pool.length)];
+}
+function hurt(e,dmg,ranged){
+  if(!e.alive)return;if(ranged&&e.d.rangedRes)dmg*=e.d.rangedRes;
+  e.hp-=dmg;e.flash=0.12;
+  if(e.side===1&&e.sq.after==='hold')e.sq.after='charge';
+  if(e.hp<=0){e.alive=false;B.fx.push({k:'death',x:e.x,y:e.y,t:0,T:0.5,type:e.type,side:e.side})}
+}
+function hurtCastle(k,dmg){
+  if(!k.alive)return;k.hp-=dmg;k.flash=0.12;
+  if(k.hp<=0){k.alive=false;for(const i of k.cells){F.T[i]=T_RUBBLE;F.cid[i]=-1}F.flow.clear();F.dirty=true;
+    B.fx.push({k:'ring',x:(k.x0+k.x1)/2,y:(k.y0+k.y1)/2,r0:1,r1:8,t:0,T:0.8,col:'#ffb347'});toast('🏰 적의 성이 함락되었습니다!')}
+}
+function rectDist(k,x,y){return Math.hypot(x-clamp(x,k.x0,k.x1),y-clamp(y,k.y0,k.y1))}
+function attack(u,t,tx,ty){
+  const d=u.d;
+  if(u.type==='archer'){B.proj.push({k:'arrow',side:u.side,x:u.x,y:u.y,t,tx,ty,dmg:d.atk,ang:Math.atan2(ty-u.y,tx-u.x)});return}
+  if(u.type==='cat'){const dist=Math.hypot(tx-u.x,ty-u.y);B.proj.push({k:'stone',side:u.side,sx:u.x,sy:u.y,tx,ty,x:u.x,y:u.y,h:0,t:0,T:0.4+dist/12,dmg:d.atk,spl:d.splash,top:Math.max(1.5,dist*0.22)});return}
+  if(u.type==='hex'){
+    for(const e of B.side[1-u.side])if(e.alive&&Math.hypot(e.x-u.x,e.y-u.y)<=d.aoe+e.r&&los(u.x,u.y,e.x,e.y))hurt(e,d.atk,false);
+    if(u.side===0)for(const k of F.castles)if(k.alive&&rectDist(k,u.x,u.y)<=d.aoe)hurtCastle(k,d.atk);
+    B.fx.push({k:'ring',x:u.x,y:u.y,r0:u.r,r1:d.aoe,t:0,T:0.4,col:u.side?'#ff9a8a':'#9cc4ff'});return}
+  let dmg=d.atk;
+  if(d.charge&&u.moved>=4){dmg*=d.charge;B.fx.push({k:'ring',x:u.x,y:u.y,r0:0.3,r1:1.4,t:0,T:0.3,col:'#ffe066'})}
+  u.moved=0;
+  if(t.castle)hurtCastle(t.castle,dmg);else{hurt(t,dmg,false);B.fx.push({k:'hit',x:t.x,y:t.y,t:0,T:0.15})}
+  if(u.type==='ninja'&&!t.castle){const n=ninjaHop(u,t);if(n){u.target=n;u.rt=0.6}}
+}
+function engage(u,dt){
+  const d=u.d,t=u.target;let tx,ty,dist,reach;
+  if(t.castle){const k=t.castle;tx=clamp(u.x,k.x0,k.x1);ty=clamp(u.y,k.y0,k.y1);dist=Math.hypot(u.x-tx,u.y-ty);
+    reach=d.ranged?d.range:u.type==='hex'?d.aoe:u.r+0.6;
+    if(!d.ranged&&dist>reach){ // 성 쪽으로 이동: 성 바로 바깥 지점
+      const ox=tx+(u.x>k.x1?0.6:u.x<k.x0?-0.6:0),oy=ty+(u.y>k.y1?0.6:u.y<k.y0?-0.6:0);moveTo(u,ox,oy,d.speed,dt);return}}
+  else{tx=t.x;ty=t.y;dist=Math.hypot(u.x-tx,u.y-ty);reach=(u.type==='hex'?d.aoe:d.range)+t.r}
+  if(Math.abs(tx-u.x)>0.01)u.face=Math.sign(tx-u.x);
+  if(d.minRange&&!t.castle&&dist<d.minRange){moveTo(u,u.x-(tx-u.x)*2,u.y-(ty-u.y)*2,d.speed,dt);return}
+  if(dist<=reach){if(u.cd<=0){attack(u,t,tx,ty);u.cd=d.cd}}
+  else moveTo(u,tx,ty,d.speed,dt);
+}
+function think(u,dt){
+  u.cd-=dt;u.rt-=dt;if(u.flash>0)u.flash-=dt;
+  if(u.target&&!validTarget(u,u.target))u.target=null;
+  const sq=u.sq;
+  if(u.rt<=0){u.rt=0.35+Math.random()*0.15;if(!u.target||u.type!=='ninja')u.target=pickTarget(u);
+    if(!u.target&&!sq.cur&&sq.after==='charge')u.gt=nearestEnemy(u)}
+  if(u.target){engage(u,dt);return}
+  // 깃발로 이동: 분대 전원이 깃발 지점으로 모여서 뭉침
+  if(sq.cur){if(Math.hypot(u.x-sq.cur.x,u.y-sq.cur.y)>sq.inR)moveTo(u,sq.cur.x,sq.cur.y,u.type==='ninja'?u.d.speed:sq.march,dt);return}
+  if(sq.after==='charge'&&!sq.flags.length){if(u.gt&&!u.gt.alive)u.gt=nearestEnemy(u);if(u.gt)moveTo(u,u.gt.x,u.gt.y,u.d.speed,dt);return}
+  // 대기: 마지막 깃발 주변에서 흩어졌으면 다시 깃발로 모임
+  if(sq.rally&&Math.hypot(u.x-sq.rally.x,u.y-sq.rally.y)>sq.packR)moveTo(u,sq.rally.x,sq.rally.y,u.d.speed,dt);
+}
+function updSquads(dt){
+  for(const s of B.squads){
+    const al=s.units.filter(u=>u.alive);if(!al.length)continue;
+    if(s.side===1&&s.after==='hold'&&B.time>25)s.after='charge';
+    let ms=Infinity;for(const u of al)if(u.type!=='ninja')ms=Math.min(ms,u.d.speed);s.march=ms===Infinity?4:ms;
+    if(!s.cur&&s.flags.length){let cx=0,cy=0;al.forEach(u=>{cx+=u.x;cy+=u.y});cx/=al.length;cy/=al.length;
+      let bi=0,bd=1e9;s.flags.forEach((f,i)=>{const d=Math.hypot(f.x-cx,f.y-cy);if(d<bd){bd=d;bi=i}});s.cur=s.flags.splice(bi,1)[0];s.best=1e9;s.stuck=0}
+    // 뭉쳤을 때의 반경: 살아있는 병사 넓이 합으로 계산
+    let area=0;for(const u of al)area+=u.d.size*u.d.size;
+    s.packR=Math.sqrt(area/Math.PI)*1.2+0.9;s.inR=Math.max(0.4,s.packR*0.45);
+    const free=al.filter(u=>!u.target);
+    if(s.cur&&free.length){
+      // 깃발에서 packR 밖에 있는 병사들의 초과 거리 합 → 0이면 전원 도착
+      let ex=0;for(const u of free)ex+=Math.max(0,Math.hypot(u.x-s.cur.x,u.y-s.cur.y)-s.packR);
+      if(ex<0.01){s.rally=s.cur;s.cur=null}
+      else if(ex<s.best-0.3){s.best=ex;s.stuck=0}
+      else{s.stuck+=dt;if(s.stuck>6){s.rally=s.cur;s.cur=null}}}
+  }
+}
+function separate(){
+  const H=new Map(),us=B.units;
+  for(const u of us){if(!u.alive)continue;const k=((u.x/2)|0)+((u.y/2)|0)*4096;let a=H.get(k);if(!a)H.set(k,a=[]);a.push(u)}
+  for(const u of us){if(!u.alive)continue;const bx=(u.x/2)|0,by=(u.y/2)|0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const a=H.get(bx+dx+(by+dy)*4096);if(!a)continue;
+      for(const o of a){if(o.id<=u.id)continue;let ddx=o.x-u.x,ddy=o.y-u.y;const rr=u.r+o.r,d2=ddx*ddx+ddy*ddy;if(d2>=rr*rr)continue;
+        let d=Math.sqrt(d2);if(d<1e-4){ddx=Math.random()-.5;ddy=Math.random()-.5;d=Math.hypot(ddx,ddy)}
+        const ov=rr-d,mu=u.r*u.r,mo=o.r*o.r,wu=mo/(mu+mo),wo=mu/(mu+mo),nx=ddx/d,ny=ddy/d;
+        u.x-=nx*ov*wu;u.y-=ny*ov*wu;o.x+=nx*ov*wo;o.y+=ny*ov*wo}}}
+}
+function terrainPush(u){
+  const r=u.r,{cols,rows,T}=F,cl=!!u.d.climb;
+  for(let cy=Math.floor(u.y-r);cy<=Math.floor(u.y+r);cy++)for(let cx=Math.floor(u.x-r);cx<=Math.floor(u.x+r);cx++){
+    if(cx<0||cy<0||cx>=cols||cy>=rows)continue;const t=T[cx+cy*cols];if(!(t===T_LAKE||t===T_CASTLE||(t===T_WALL&&!cl)))continue;
+    const px=clamp(u.x,cx,cx+1),py=clamp(u.y,cy,cy+1),dx=u.x-px,dy=u.y-py,d2=dx*dx+dy*dy;if(d2>=r*r)continue;
+    if(d2<1e-8){const l=u.x-cx,rr=cx+1-u.x,tp=u.y-cy,bt=cy+1-u.y,m=Math.min(l,rr,tp,bt);
+      if(m===l)u.x=cx-r;else if(m===rr)u.x=cx+1+r;else if(m===tp)u.y=cy-r;else u.y=cy+1+r}
+    else{const d=Math.sqrt(d2);u.x+=dx/d*(r-d);u.y+=dy/d*(r-d)}}
+  u.x=clamp(u.x,r,cols-r);u.y=clamp(u.y,r,rows-r);
+}
+function stepSim(dt){
+  B.time+=dt;updSquads(dt);
+  for(const u of B.units)if(u.alive)think(u,dt);
+  separate();for(const u of B.units)if(u.alive)terrainPush(u);
+  for(const p of B.proj){
+    if(p.k==='arrow'){
+      if(!p.t.castle&&!p.t.alive){p.dead=true;continue}
+      const gx=p.t.castle?p.tx:p.t.x,gy=p.t.castle?p.ty:p.t.y,dx=gx-p.x,dy=gy-p.y,dist=Math.hypot(dx,dy),st=16*dt;p.ang=Math.atan2(dy,dx);
+      if(dist<=st+0.1){p.dead=true;if(p.t.castle)hurtCastle(p.t.castle,p.dmg);else if(!inT(p.t,T_FOREST))hurt(p.t,p.dmg,true)}
+      else{p.x+=dx/dist*st;p.y+=dy/dist*st}
+    }else{
+      p.t+=dt;const f=Math.min(1,p.t/p.T);p.x=lerp(p.sx,p.tx,f);p.y=lerp(p.sy,p.ty,f);p.h=Math.sin(Math.PI*f)*p.top;
+      if(f>=1){p.dead=true;
+        for(const e of B.side[1-p.side])if(e.alive&&Math.hypot(e.x-p.tx,e.y-p.ty)<=p.spl+e.r&&!inT(e,T_FOREST))hurt(e,p.dmg,true);
+        if(p.side===0)for(const k of F.castles)if(k.alive&&rectDist(k,p.tx,p.ty)<=p.spl)hurtCastle(k,p.dmg);
+        B.fx.push({k:'ring',x:p.tx,y:p.ty,r0:0.3,r1:p.spl,t:0,T:0.45,col:'#5a4a3a'})}
+    }
+  }
+  B.proj=B.proj.filter(p=>!p.dead);
+  for(const f of B.fx)f.t+=dt;B.fx=B.fx.filter(f=>f.t<f.T);
+  for(const k of F.castles)if(k.flash>0)k.flash-=dt;
+  const a0=B.side[0].some(u=>u.alive),a1=B.side[1].some(u=>u.alive);
+  if(!a0||!a1||B.time>=TIME_LIMIT){B.over=true;if(B.time>=TIME_LIMIT&&a0&&a1)toast('시간 초과!');setTimeout(()=>showResult(a0&&!a1),900)}
+}
+
+// ================= 결과 =================
+function showResult(win){
+  if(B.resultShown)return;B.resultShown=true;
+  const dep=B.side[0].length,surv=B.side[0].filter(u=>u.alive).length,ratio=dep?surv/dep:0;
+  const stars=win?(ratio>=0.7?3:ratio>=0.4?2:1):0;
+  const base=10+S.stage*6;let reward,detail='';
+  if(win){reward=[0,base,Math.round(base*1.5),base*2][stars];S.lossStreak=0}
+  else{  // 패배 보상: 기본 + 쓰러뜨린 적 가치의 10% + 연패할수록 커지는 보너스 (★1 승리 보상의 80%까지) → 연패 탈출용
+    S.lossStreak=(S.lossStreak||0)+1;
+    const kv=B.side[1].filter(u=>!u.alive).reduce((s,u)=>s+u.d.cost,0);
+    const a=Math.round(base*0.3),b=Math.round(kv*0.1),c=Math.round(base*0.15*Math.min(4,S.lossStreak)),cap=Math.round(base*0.8);
+    reward=Math.min(cap,a+b+c);detail=`기본 ${a}원 + 처치 보상 ${b}원 + 연패 보너스 ${c}원 (${S.lossStreak}연패)${a+b+c>cap?` → 최대 ${cap}원`:''}`}
+  const lost=zero();
+  for(const u of B.side[0])if(!u.alive)lost[u.type]++;   // 쓰러진 병사도 다음 전투에 그대로 복귀
+  S.money+=reward;const st=S.stage;
+  if(win){S.best[st]=Math.max(S.best[st]||0,stars);S.stage++;S.squads.forEach(q=>q.flags=[])}   // 다음 스테이지로 가면 깃발 자동 제거
+  S.squads.forEach(q=>{if(!sumc(q.comp))q.placed=false});
+  save();
+  const lostTxt=ORDER.filter(t=>lost[t]).map(t=>`${SYM[t]}${TYPES[t].name} ${lost[t]}`).join(' · ')||'없음';
+  const m=$('#modal');
+  m.innerHTML=`<div class="mbox"><h1 class="${win?'win':'lose'}">${win?'승리!':'패배…'}</h1>
+    <div class="muted">스테이지 ${st}</div>
+    <div class="stars">${[1,2,3].map(i=>`<span class="${i<=stars?'on':''}">★</span>`).join('')}</div>
+    <p>출전 ${dep}명 중 <b>${surv}명</b> 생존 (${Math.round(ratio*100)}%)</p>
+    <p class="muted">쓰러진 병사: ${lostTxt}<br>(쓰러진 병사도 다음 전투에 모두 복귀합니다)</p>
+    <p class="reward">+${reward}원</p>${detail?`<div class="muted">${detail}</div>`:''}
+    <div class="legend">★★★ 70% 이상 생존 · ★★ 40% 이상 · ★ 승리</div>
+    <button class="primary big" id="contBtn">${win?'다음 스테이지 →':'다시 도전 (같은 적군)'}</button></div>`;
+  m.classList.remove('hidden');
+  $('#contBtn').onclick=()=>{m.classList.add('hidden');B=null;S.step=1;ensureStage();renderPanel();save()};
+}
+
+// ================= UI 패널 =================
+const STEPN=['모집','편성·배치','작전','전투'];
+function updateTop(){
+  $('#stageLbl').textContent=S.stage;$('#moneyLbl').textContent=S.money;
+  $('#steps').innerHTML=STEPN.map((n,i)=>`<button class="pill ${S.step===i+1?'on':''} ${S.step!==4&&i<3&&i+1!==S.step?'click':''}" data-step="${i+1}">${i+1}. ${n}</button>`).join('');
+}
+function compChips(c,color){return `<div class="chips">${ORDER.filter(t=>c[t]>0).map(t=>`<span class="chip">${iconSVG(t,color,20)}${c[t]}</span>`).join('')||'<span class="muted">없음</span>'}</div>`}
+function campIcon(px){return `<svg width="${px}" height="${px}"><rect x="${px*0.12}" y="${px*0.12}" width="${px*0.76}" height="${px*0.76}" fill="#b5d6ff" stroke="#7fb0ee" stroke-width="1.5"/></svg>`}
+function terrainList(){const s=new Set();for(const t of F.T)if(TNAME[t]&&t!==T_CASTLE)s.add(TNAME[t]);if(F.castles.length)s.add('성 ×'+F.castles.length);return [...s].join(', ')||'허허벌판'}
+function panelShop(){
+  const base=10+S.stage*6;
+  let h=`<h2>① 병사 모집</h2><p class="muted">보유한 돈으로 병사를 구매하세요. 판매하면 전액 환불됩니다. 한 번 뽑은 병사는 전투에서 쓰러져도 다음 전투에 다시 출전합니다.</p>`;
+  for(const t of ORDER){const d=TYPES[t];
+    const rng=d.aoe?`범위 ${d.aoe}`:`사거리 ${d.range}`;
+    h+=`<div class="card"><div>${iconSVG(t,BLUE,34)}</div><div class="info"><div class="nm">${d.name}<span class="cost">${d.cost}원</span></div>
+      <div class="st">체력 ${d.hp} · 공격 ${d.atk} · ${rng} · 속도 ${d.speed} · 탐지 ${d.detect}</div><div class="ds">${d.desc}</div></div>
+      <div class="buy"><div class="own">${S.army[t]}</div><div class="bt"><button data-act="sell" data-t="${t}" ${S.army[t]?'':'disabled'}>−</button><button data-act="buy" data-t="${t}" data-n="1" ${S.money>=d.cost?'':'disabled'}>+1</button><button data-act="buy" data-t="${t}" data-n="5" ${S.money>=d.cost?'':'disabled'}>+5</button></div></div></div>`}
+  h+=`<div class="card"><div>${campIcon(34)}</div><div class="info"><div class="nm">진<span class="cost">${CAMP_PACK}칸 ${CAMP_PRICE}원</span></div>
+    <div class="st">가운데 땅에 진을 치면 그 위에도 분대를 배치할 수 있어요</div><div class="ds">적 진영·적 진에서 5칸 이상 떨어진 풀밭에만 설치 · 다음 스테이지에도 유지</div></div>
+    <div class="buy"><div class="own">${S.campCells}칸</div><div class="bt"><button data-act="campsell" ${S.campCells>=CAMP_PACK?'':'disabled'}>−5</button><button data-act="campbuy" data-n="1" ${S.money>=CAMP_PRICE?'':'disabled'}>+5칸</button><button data-act="campbuy" data-n="5" ${S.money>=CAMP_PRICE?'':'disabled'}>+25칸</button></div></div></div>
+    ${joinChk()}`;
+  h+=`<div class="box"><b>적군 정보 · 스테이지 ${S.stage}</b> <span class="muted">(${sumc(F.ecomp)}명 · 우리 ${sumc(S.army)}명)</span>${compChips(F.ecomp,RED)}<div class="muted" style="margin:4px 0 0">이 스테이지 적군은 스테이지를 시작할 때 가진 병력·돈에 맞춰 너무 쉽거나 어렵지 않게 짜였고, 다시 도전해도 바뀌지 않아요.</div>
+    <div class="muted" style="margin:6px 0 0">지형: ${terrainList()}<br>보상: ★ ${base}원 · ★★ ${Math.round(base*1.5)}원 · ★★★ ${base*2}원<br>패배해도: ${Math.round(base*0.3)}원 + 쓰러뜨린 적 가치의 10% + 연패 보너스 (최대 ${Math.round(base*0.8)}원)</div></div>
+    <div class="legend"><i style="background:${TCOL[1]}"></i>호수: 통과 불가, 원거리 공격은 넘어감 &nbsp;<i style="background:${TCOL[2]}"></i>벽: 통과·공격 불가 (닌자는 넘음)<br>
+    <i style="background:${TCOL[3]}"></i>성: 통과·관통 공격 불가, 공격해 함락 가능 &nbsp;<i style="background:${TCOL[4]}"></i>숲: 궁수·투척기 공격 불가/숲 안 유닛도 조준 불가<br>
+    <i style="background:${TCOL[5]}"></i>진흙탕: 이동속도 절반</div>
+    <button class="primary big" data-act="step" data-v="2">분대 편성 →</button>
+    <button class="big" data-act="quickgo" style="margin-top:6px" ${sumc(S.army)?'':'disabled'}>⚡ 편성·진·배치·작전까지 자동으로 하고 작전 화면으로</button>`;
+  return h;
+}
+function joinChk(){return `<label class="chk"><input type="checkbox" data-act="autojoin" ${S.autoJoin?'checked':''}> 새로 산 병사를 알맞은 분대에 자동 편입</label>`}
+function panelSquads(){
+  const pool=poolCounts();
+  let h=`<h2>② 편성 · 배치</h2>
+  <div class="row"><button data-act="mode" data-v="squad" class="${editMode==='squad'?'on':''}">분대 배치</button><button data-act="mode" data-v="camp" class="${editMode==='camp'?'on':''}">진 치기 (${S.campCells}칸)</button></div>`;
+  if(editMode==='camp')return h+panelCamps()+navSquads();
+  h+=`<div class="box quick"><b>⚡ 빠른 준비</b>
+    <button class="primary" data-act="quick" ${sumc(S.army)?'':'disabled'}>⚡ 원클릭 자동 준비 (편성 + 진 + 배치)</button>
+    <div class="row"><button data-act="smartform" title="병종·역할에 맞게 분대 수까지 알아서 나눕니다">🧩 역할별 편성</button><button data-act="autoplace" title="전열은 앞, 궁수는 뒤, 기병은 측면으로 지형을 보고 배치">📍 자동 배치</button><button data-act="autocamp" ${S.campCells?'':'disabled'} title="남은 진 칸을 우리 진영 바로 앞에 설치">⛺ 진 자동 설치</button></div>
+    ${joinChk()}<div class="muted" style="margin:2px 0 0">Shift + 분대 끌기: 모든 분대를 한꺼번에 이동</div></div>
+  <div class="row">분대 수 <button data-act="sqn" data-v="-1">−</button><b style="min-width:22px;text-align:center">${S.squads.length}</b><button data-act="sqn" data-v="1">+</button>
+   <span style="flex:1"></span><button data-act="autoform" title="지금 분대 수에 맞춰 병종별로 나눕니다">이 분대 수로 편성</button></div>
+  <div class="row"><button data-act="unplaceall">배치 모두 해제</button></div>
+  <h3>미편성 병사</h3>${compChips(pool,'#7f8ea2')}<h3>분대 목록</h3>`;
+  S.squads.forEach((q,i)=>{const fm=formation(q.comp,q.cols,1);
+    h+=`<div class="sq ${i===selSquad?'sel':''}" data-act="sel" data-i="${i}"><b>분대 ${i+1}</b> · ${fm.n}명${fm.n?` · 가로 ${fm.c}×세로 ${fm.r}`:''} · ${!fm.n?'<span class="muted">비어 있음</span>':q.placed?'<span class="ok">배치됨</span>':'<span class="warn">미배치</span>'}</div>`});
+  const q=S.squads[selSquad];
+  if(q){const fm=formation(q.comp,q.cols,1);
+    h+=`<div class="box"><b>분대 ${selSquad+1} 편성</b>`;
+    const owned=ORDER.filter(t=>S.army[t]>0);
+    if(!owned.length)h+=`<div class="muted">보유한 병사가 없습니다. ① 모집에서 구매하세요.</div>`;
+    for(const t of owned)h+=`<div class="trow">${iconSVG(t,BLUE,20)}<span class="n">${TYPES[t].name}</span><button data-act="rem" data-t="${t}" data-n="5">−5</button><button data-act="rem" data-t="${t}" data-n="1">−</button><span class="c">${q.comp[t]}</span><button data-act="add" data-t="${t}" data-n="1">+</button><button data-act="add" data-t="${t}" data-n="999">전부</button><span class="p">남음 ${pool[t]}</span></div>`;
+    if(fm.n){h+=`<label class="lb">대형 — <span id="colsLbl">가로 ${fm.c} × 세로 ${fm.r}</span></label><input type="range" min="1" max="${fm.n}" value="${clamp(q.cols,1,fm.n)}" data-act="cols">
+      <div class="row"><button data-act="preset" data-v="line" title="옆으로 길게 늘어선 방어선">▮ 전열형</button><button data-act="preset" data-v="square" title="정사각형 덩어리">■ 방진형</button><button data-act="preset" data-v="column" title="앞뒤로 긴 돌파 대형">▬ 종대형</button><span style="flex:1"></span><button data-act="unplace">배치 해제</button></div>`}
+    h+=`</div>`}
+  h+=`<p class="muted">파란 구역이나 우리 진(연한 파랑) 위를 클릭하면 선택한 분대가 그 자리에 배치되고, 분대를 끌어서 옮길 수 있어요. 빨간 구역은 적의 배치입니다.</p>`;
+  return h+navSquads();
+}
+function navSquads(){return `<div class="row"><button data-act="step" data-v="1">← 모집</button><span style="flex:1"></span><button class="primary" data-act="step" data-v="3">작전 짜기 →</button></div>`}
+function panelCamps(){
+  const pool=campPool();
+  let h=`<div class="row">진 개수 <button data-act="cpn" data-v="-1">−</button><b style="min-width:22px;text-align:center">${S.camps.length}</b><button data-act="cpn" data-v="1">+</button>
+    <span style="flex:1"></span><button data-act="campbuy" data-n="1" ${S.money>=CAMP_PRICE?'':'disabled'}>+5칸 구매 (${CAMP_PRICE}원)</button></div>
+    <div class="row"><button data-act="autocamp" ${S.campCells?'':'disabled'} title="남은 진 칸을 우리 진영 바로 앞에 설치 (설치한 진은 그대로)">⛺ 남은 진 자동 설치</button><button data-act="autocampall" ${S.campCells?'':'disabled'} title="모든 진을 다시 나눠서 우리 진영 바로 앞에 설치">⛺ 전부 다시 설치</button></div>
+    <div class="muted">남은 진 칸 <b>${pool}</b> / 보유 ${S.campCells}칸</div>`;
+  S.camps.forEach((c,i)=>{const d=campDims(c);
+    h+=`<div class="sq ${i===selCamp?'sel':''}" data-act="csel" data-i="${i}"><b>진 ${i+1}</b> · ${c.n}칸${c.n?` · 가로 ${d.c}×세로 ${d.r}`:''} · ${!c.n?'<span class="muted">비어 있음</span>':c.placed?'<span class="ok">설치됨</span>':'<span class="warn">미설치</span>'}</div>`});
+  const c=S.camps[selCamp];
+  if(c){const d=campDims(c);
+    h+=`<div class="box"><b>진 ${selCamp+1}</b><div class="trow">${campIcon(20)}<span class="n">칸 수</span><button data-act="crem" data-n="5">−5</button><button data-act="crem" data-n="1">−</button><span class="c">${c.n}</span><button data-act="cadd" data-n="1">+</button><button data-act="cadd" data-n="5">+5</button><button data-act="cadd" data-n="999">전부</button></div>`;
+    if(c.n)h+=`<label class="lb">모양 — <span id="ccolsLbl">가로 ${d.c} × 세로 ${d.r}</span></label><input type="range" min="1" max="${c.n}" value="${d.c}" data-act="ccols"><div class="row"><button data-act="cunplace">설치 해제</button></div>`;
+    h+=`</div>`}
+  if(!S.campCells)h+=`<p class="warn" style="font-size:12.5px">진이 없습니다. ① 모집이나 위 버튼으로 구매하세요.</p>`;
+  h+=`<p class="muted">초록 점선 구역(가운데 땅 중 적 진영에서 5칸 이상 떨어진 곳)의 풀밭을 클릭해 진을 치고, 끌어서 옮길 수 있어요. 숲·진흙탕·호수·벽·성 위, 그리고 적 진(연한 빨강) 주변 5칸에는 칠 수 없어요.</p>`;
+  return h;
+}
+const PRIO=()=>[['none','가장 가까운 적'],...ORDER.map(t=>[t,SYM[t]+' '+TYPES[t].name]),['castle','🏰 성']];
+function panelPlan(){
+  const act=S.squads.map((q,i)=>({q,i})).filter(o=>o.q.placed&&sumc(o.q.comp)>0);
+  if(!act.some(o=>o.i===selSquad)&&act.length)selSquad=act[0].i;
+  let h=`<h2>③ 작전</h2><p class="muted">분대를 고르고 전쟁터를 클릭해 <b>깃발</b>을 꽂으세요. 분대는 가장 가까운 깃발부터 차례로 이동합니다. 깃발을 다시 클릭하거나 우클릭하면 제거됩니다. 마우스 휠로 확대해서 정밀하게 꽂을 수 있어요.<br>탐지 거리 안에 적이 들어오면 이동보다 전투가 우선입니다.</p>
+   <div class="box quick"><button class="primary" data-act="autoplan">🧠 자동 작전 (모든 분대)</button><div class="muted" style="margin:2px 0 0">적 구성을 보고 분대마다 우선 공격 대상을 정하고(궁수→적 궁수·기병, 기병→적 궁수·투척기, 투척기→밀집한 보병), 닌자는 벽을 넘어 적 후방으로 보내요. 나머지는 흩어지지 않고 다 함께 돌격합니다. 그다음 깃발을 더 꽂아 직접 고칠 수 있어요.</div></div>`;
+  for(const {q,i} of act){const pn=PRIO().find(p=>p[0]===q.priority)[1];
+    h+=`<div class="sq ${i===selSquad?'sel':''}" data-act="sel" data-i="${i}"><b>분대 ${i+1}</b> · ${sumc(q.comp)}명 · 🚩${q.flags.length} · 우선: ${pn} · ${q.after==='hold'?'대기':'돌격'}<div style="margin-top:3px">${compChips(q.comp,BLUE)}</div></div>`}
+  const q=S.squads[selSquad];
+  if(q&&q.placed){
+    h+=`<div class="box"><b>분대 ${selSquad+1} 명령</b>
+     <label class="lb">우선 공격 대상</label><select data-act="prio">${PRIO().map(p=>`<option value="${p[0]}" ${q.priority===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select>
+     <label class="lb">깃발 도착 후</label><select data-act="after"><option value="charge" ${q.after!=='hold'?'selected':''}>돌격 — 가장 가까운 적에게</option><option value="hold" ${q.after==='hold'?'selected':''}>대기 — 그 자리에서 방어</option></select>
+     <div class="row" style="margin-top:8px"><button data-act="clearflags">깃발 모두 제거</button></div></div>`}
+  h+=`<div class="row"><button data-act="range" class="${showRange?'on':''}">적 원거리 사거리 보기</button></div>
+   <div class="muted">적군은 공격 개시 순간 우리 배치를 보고 스스로 작전을 짭니다.</div>
+   <button class="primary big" data-act="attack">⚔ 공격 개시!</button>
+   <div class="row"><button data-act="step" data-v="2">← 편성·배치</button></div>`;
+  return h;
+}
+function panelBattle(){
+  return `<h2>④ 전투</h2><div id="bstats">${battleStats()}</div>
+  <div class="row">속도 ${[1,2,4,8].map(v=>`<button data-act="spd" data-v="${v}" class="${B&&B.speed===v?'on':''}">${v}x</button>`).join('')}
+   <button data-act="pause">${B&&B.paused?'▶ 계속':'⏸ 일시정지'}</button></div>
+  <div class="row" style="margin-top:14px"><button class="danger" data-act="surrender">항복</button></div>`;
+}
+function battleStats(){
+  if(!B)return'';const c=[zero(),zero()];for(const u of B.units)if(u.alive)c[u.side][u.type]++;
+  const t=Math.floor(B.time),rem=Math.max(0,TIME_LIMIT-t);
+  let h=`<div class="box">⏱ ${Math.floor(t/60)}:${String(t%60).padStart(2,'0')} <span class="muted">(남은 시간 ${Math.floor(rem/60)}:${String(rem%60).padStart(2,'0')})</span></div>
+   <div class="box"><b style="color:#7fb0ff">아군 ${sumc(c[0])}명</b> / ${B.side[0].length}${compChips(c[0],BLUE)}</div>
+   <div class="box"><b style="color:#ff8a7a">적군 ${sumc(c[1])}명</b> / ${B.side[1].length}${compChips(c[1],RED)}</div>`;
+  for(const k of F.castles)h+=`<div class="box">🏰 적 성: ${k.alive?Math.ceil(k.hp)+' / '+k.maxHp:'<span class="ok">함락</span>'}</div>`;
+  return h;
+}
+function renderPanel(){
+  updateTop();const p=$('#panel');
+  p.innerHTML=S.step===1?panelShop():S.step===2?panelSquads():S.step===3?panelPlan():panelBattle();
+  setCursor();
+}
+function goTo(n){
+  if(S.step===4)return;
+  if(n===2){normalizeSquads();if(!S.squads.length)S.squads.push(mkSquad());autoDeploy(S.squads,0,true);selSquad=clamp(selSquad,0,S.squads.length-1)}
+  if(n===3){
+    const ne=S.squads.map((q,i)=>({q,i})).filter(o=>sumc(o.q.comp)>0);
+    if(!ne.length){toast('분대에 병사를 편성하세요');return}
+    const un=ne.filter(o=>!o.q.placed);if(un.length){toast(`분대 ${un.map(o=>o.i+1).join(', ')}이(가) 배치되지 않았습니다`);if(S.step!==2){S.step=2;renderPanel()}return}
+  }
+  S.step=n;save();renderPanel();
+}
+function act(a,ds){
+  const q=S.squads[selSquad];touched=true;
+  switch(a){
+    case 'buy':{const t=ds.t,n=+ds.n;let k=0;while(k<n&&S.money>=TYPES[t].cost){S.money-=TYPES[t].cost;S.army[t]++;k++}
+      if(k&&S.autoJoin){const ids=enlist(t,k);if(ids.length)toast(`${TYPES[t].name} ${k}명 → 분대 ${ids.join(', ')}에 편입`)}break}
+    case 'quick':quickReady();break;
+    case 'quickgo':if(quickReady()){autoPlan();goTo(3)}return;
+    case 'smartform':normalizeSquads();smartForm();deploySmart(S.squads,0,false);toast(`역할에 맞게 분대 ${S.squads.filter(s=>sumc(s.comp)).length}개로 편성하고 배치했습니다`);break;
+    case 'autocamp':case 'autocampall':{const n=autoCamps(a==='autocamp');toast(n?`진 ${n}개를 우리 진영 앞에 설치했습니다`:'진을 칠 자리를 찾지 못했습니다');break}
+    case 'preset':{const n=sumc(q.comp);if(n){q.cols=ds.v==='line'?Math.max(1,Math.ceil(Math.sqrt(n/5))):ds.v==='square'?Math.max(1,Math.round(Math.sqrt(n))):Math.min(n,Math.ceil(Math.sqrt(n*3)));afterFormChange(q)}break}
+    case 'autoplan':{const n=autoPlan();toast(n?`분대 ${n}개에 역할에 맞는 작전을 짰습니다`:'배치된 분대가 없습니다');break}
+    case 'sell':if(S.army[ds.t]>0){S.army[ds.t]--;S.money+=TYPES[ds.t].cost;normalizeSquads()}break;
+    case 'campbuy':{let k=0;while(k<+ds.n&&S.money>=CAMP_PRICE){S.money-=CAMP_PRICE;S.campCells+=CAMP_PACK;k++}break}
+    case 'campsell':if(S.campCells>=CAMP_PACK){S.campCells-=CAMP_PACK;S.money+=CAMP_PRICE;normalizeCamps();afterCampChange()}break;
+    case 'mode':editMode=ds.v;break;
+    case 'cpn':if(+ds.v>0&&S.camps.length<10){S.camps.push(mkCamp());selCamp=S.camps.length-1}else if(+ds.v<0&&S.camps.length>1){S.camps.pop();afterCampChange()}selCamp=clamp(selCamp,0,S.camps.length-1);break;
+    case 'csel':selCamp=+ds.i;break;
+    case 'cadd':{const c=S.camps[selCamp],k=Math.min(+ds.n,campPool());if(k>0){const was=c.n;c.n+=k;if(!was)c.cols=Math.max(1,Math.round(Math.sqrt(c.n)));if(c.placed&&!relocateCamp(c,selCamp))toast('진이 커져서 설치가 해제되었습니다');afterCampChange()}break}
+    case 'crem':{const c=S.camps[selCamp],k=Math.min(+ds.n,c.n);if(k>0){c.n-=k;if(!c.n)c.placed=false;afterCampChange()}break}
+    case 'cunplace':S.camps[selCamp].placed=false;afterCampChange();break;
+    case 'step':goTo(+ds.v);return;
+    case 'sqn':if(+ds.v>0&&S.squads.length<30){S.squads.push(mkSquad());selSquad=S.squads.length-1}else if(+ds.v<0&&S.squads.length>1)S.squads.pop();selSquad=clamp(selSquad,0,S.squads.length-1);break;
+    case 'autoform':autoForm();if(S.squads.some(s=>sumc(s.comp)&&!s.placed))toast('일부 분대는 공간이 부족해 배치되지 못했습니다');break;
+    case 'autoplace':autoDeploy(S.squads,0,false);if(S.squads.some(s=>sumc(s.comp)&&!s.placed))toast('일부 분대는 배치할 공간이 없습니다. 대형을 바꿔보세요');break;
+    case 'unplaceall':S.squads.forEach(s=>s.placed=false);break;
+    case 'sel':selSquad=+ds.i;break;
+    case 'add':{const k=Math.min(+ds.n,poolCounts()[ds.t]);if(k>0){const was=sumc(q.comp);q.comp[ds.t]+=k;if(!was)q.cols=autoCols(sumc(q.comp));afterFormChange(q)}break}
+    case 'rem':{const k=Math.min(+ds.n,q.comp[ds.t]);if(k>0){q.comp[ds.t]-=k;afterFormChange(q)}break}
+    case 'unplace':q.placed=false;break;
+    case 'clearflags':q.flags=[];break;
+    case 'range':showRange=!showRange;break;
+    case 'attack':startBattle();return;
+    case 'spd':if(B)B.speed=+ds.v;break;
+    case 'pause':if(B)B.paused=!B.paused;break;
+    case 'surrender':if(B&&!B.over){B.over=true;showResult(false)}return;
+    default:return;
+  }
+  save();renderPanel();
+}
+$('#panel').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled||b.tagName==='INPUT'||b.tagName==='SELECT')return;act(b.dataset.act,b.dataset)});
+$('#panel').addEventListener('input',e=>{const el=e.target;
+  if(el.dataset.act==='ccols'){const c=S.camps[selCamp];c.cols=+el.value;const d=campDims(c);$('#ccolsLbl').textContent=`가로 ${d.c} × 세로 ${d.r}`;
+    if(c.placed&&!relocateCamp(c,selCamp))toast('이 모양으로는 진을 칠 수 없는 위치입니다');afterCampChange();save();return}
+  if(el.dataset.act!=='cols')return;const q=S.squads[selSquad];q.cols=+el.value;
+  const fm=formation(q.comp,q.cols,1);$('#colsLbl').textContent=`가로 ${fm.c} × 세로 ${fm.r}`;if(q.placed&&!relocateNear(q,selSquad))toast('이 대형은 배치 구역에 들어가지 않습니다');save()});
+$('#panel').addEventListener('change',e=>{const el=e.target,q=S.squads[selSquad];
+  if(el.dataset.act==='autojoin'){touched=true;S.autoJoin=el.checked;save();renderPanel();return}
+  if(!q)return;
+  if(el.dataset.act==='prio')q.priority=el.value;else if(el.dataset.act==='after')q.after=el.value;else{if(el.dataset.act==='cols'||el.dataset.act==='ccols')renderPanel();return}save();renderPanel()});
+$('#steps').addEventListener('click',e=>{const b=e.target.closest('[data-step]');if(b&&S.step!==4)goTo(+b.dataset.step)});
+$('#resetBtn').onclick=async()=>{if(await ask('처음부터 새 게임을 시작할까요?<br>지금까지의 진행 상황이 사라집니다.','새 게임 시작')){touched=true;newGame();B=null;drag=null;$('#modal').classList.add('hidden');ensureStage();renderPanel()}};
+$('#exportBtn').onclick=exportSave;
+$('#importBtn').onclick=openImport;
+$('#importFile').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();r.onload=()=>importSave(String(r.result));r.onerror=()=>toast('파일을 읽지 못했습니다');r.readAsText(f)};
+$('#sndBtn').onclick=()=>{soundOn=!soundOn;try{localStorage.setItem(KEY+'.snd',soundOn?'1':'0')}catch(e){}updateSndBtn();if(soundOn)trumpet()};
+
+// ================= 효과음: 공격 개시 나팔 (Web Audio로 직접 합성, 파일 없음) =================
+let AC=null,soundOn=true;
+try{soundOn=localStorage.getItem(KEY+'.snd')!=='0'}catch(e){}
+function updateSndBtn(){const b=$('#sndBtn');if(b){b.textContent=soundOn?'🔊':'🔇';b.title=soundOn?'효과음 켜짐 (누르면 끔)':'효과음 꺼짐 (누르면 켬)'}}
+function trumpet(){
+  if(!soundOn)return;
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+    AC=AC||new Ctx();if(AC.state==='suspended'){const p=AC.resume();if(p&&p.catch)p.catch(()=>{})}
+    const master=AC.createGain();master.gain.value=0.22;master.connect(AC.destination);
+    // 돌격 나팔: 솔-도-미-솔~ 미-솔~~~
+    const F0={G4:392,C5:523.25,E5:659.25,G5:783.99};
+    const seq=[['G4',0.13],['C5',0.13],['E5',0.13],['G5',0.34],['E5',0.14],['G5',0.85]];
+    let t=AC.currentTime+0.04;
+    seq.forEach(([n,d],k)=>{
+      const f=F0[n],end=t+d*0.92,lastNote=k===seq.length-1;
+      const env=AC.createGain(),lp=AC.createBiquadFilter();
+      lp.type='lowpass';lp.Q.value=1.2;lp.frequency.setValueAtTime(700,t);lp.frequency.linearRampToValueAtTime(3200,t+0.05);lp.frequency.linearRampToValueAtTime(2300,t+Math.min(d,0.3));
+      env.gain.setValueAtTime(0.0001,t);env.gain.linearRampToValueAtTime(1,t+0.025);env.gain.linearRampToValueAtTime(0.78,t+0.09);
+      env.gain.setValueAtTime(0.78,Math.max(t+0.09,end-0.05));env.gain.linearRampToValueAtTime(0.0001,end+(lastNote?0.18:0.02));
+      lp.connect(env);env.connect(master);
+      const oscs=[['sawtooth',0,1],['square',4,0.35],['sawtooth',-5,0.5]].map(([type,det,vol])=>{
+        const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;o.detune.value=det;g.gain.value=vol*0.33;o.connect(g);g.connect(lp);return o});
+      if(lastNote){   // 마지막 긴 음에 비브라토
+        const lfo=AC.createOscillator(),lg=AC.createGain();lfo.frequency.value=5.5;lg.gain.setValueAtTime(0,t);lg.gain.linearRampToValueAtTime(7,t+0.4);
+        lfo.connect(lg);oscs.forEach(o=>lg.connect(o.frequency));lfo.start(t);lfo.stop(end+0.25)}
+      oscs.forEach(o=>{o.start(t);o.stop(end+0.25)});
+      t+=d;
+    });
+  }catch(e){}
+}
+
+// ================= 마우스 =================
+const clampX=(x,w)=>clamp(x,0,Math.max(0,F.cols-w)),clampY=(y,h)=>clamp(y,0,Math.max(0,F.rows-h));
+function toWorld(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-L.ox)/L.cell,y:(e.clientY-r.top-L.oy)/L.cell}}
+function hitSquad(p){for(let i=S.squads.length-1;i>=0;i--){const q=S.squads[i];if(!q.placed)continue;const fm=formation(q.comp,q.cols,1);if(!fm.n)continue;
+  if(p.x>=q.x-0.2&&p.x<=q.x+fm.w+0.2&&p.y>=q.y-0.2&&p.y<=q.y+fm.h+0.2)return i}return -1}
+let pan=null,spaceDown=false;
+function removeFlagNear(p){const thr=Math.max(0.8,12/L.cell);
+  for(const q of S.squads){const k=q.flags.findIndex(f=>Math.hypot(f.x-p.x,f.y-p.y)<thr);if(k>=0){q.flags.splice(k,1);save();renderPanel();return true}}return false}
+function setCursor(){cv.style.cursor=pan&&pan.moved?'grabbing':spaceDown?'grab':S.step===2?'pointer':S.step===3?'crosshair':V.zoom>1?'grab':'default'}
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();setZoom(V.zoom*Math.pow(1.0015,-e.deltaY),e.clientX-r.left,e.clientY-r.top);setCursor()},{passive:false});
+cv.addEventListener('mousedown',e=>{
+  if(!F)return;const p=toWorld(e);if(S.step===2||S.step===3)touched=true;
+  // 화면 이동: 휠클릭·우클릭 드래그, 스페이스+드래그, (모집·전투 단계에선) 왼쪽 드래그
+  if(e.button===1||e.button===2||spaceDown||(e.button===0&&(S.step===1||S.step===4))){
+    e.preventDefault();pan={sx:e.clientX,sy:e.clientY,wx:V.wx,wy:V.wy,moved:false,btn:e.button,p};return}
+  if(S.step===2&&e.button===0&&editMode==='camp'){
+    const ci=hitCamp(p);
+    if(ci>=0){selCamp=ci;const c=S.camps[ci];drag={kind:'camp',i:ci,offx:Math.floor(p.x)-c.x,offy:Math.floor(p.y)-c.y,ox:c.x,oy:c.y,was:true,valid:true};renderPanel();return}
+    const c=S.camps[selCamp];if(!c||!c.n){toast(S.campCells?'먼저 칸 수를 정한 진을 선택하세요':'진이 없습니다. 먼저 진을 구매하세요');return}
+    const d=campDims(c),ox=c.x,oy=c.y,was=c.placed;
+    c.x=Math.floor(p.x-d.c/2+0.5);c.y=Math.floor(p.y-d.r/2+0.5);c.placed=true;
+    drag={kind:'camp',i:selCamp,offx:Math.floor(p.x)-c.x,offy:Math.floor(p.y)-c.y,ox,oy,was,valid:validCamp(c,c.x,c.y,0,selCamp)};return;
+  }
+  if(S.step===2&&e.button===0){
+    const i=hitSquad(p);
+    if(i>=0&&e.shiftKey){drag={kind:'all',sx:p.x,sy:p.y,orig:S.squads.map(q=>({x:q.x,y:q.y})),valid:true};return}   // Shift+드래그: 전체 이동
+    if(i>=0){selSquad=i;const q=S.squads[i];drag={kind:'squad',i,offx:p.x-q.x,offy:p.y-q.y,ox:q.x,oy:q.y,was:true,valid:true};renderPanel();return}
+    const q=S.squads[selSquad];if(!q||!sumc(q.comp)){toast('먼저 병사가 편성된 분대를 선택하세요');return}
+    const fm=formation(q.comp,q.cols,1);const ox=q.x,oy=q.y,was=q.placed;
+    q.x=clampX(snap(p.x-fm.w/2),fm.w);q.y=clampY(snap(p.y-fm.h/2),fm.h);q.placed=true;
+    drag={kind:'squad',i:selSquad,offx:p.x-q.x,offy:p.y-q.y,ox,oy,was,valid:validPlace(q,q.x,q.y,0,selSquad)};
+  }else if(S.step===3){
+    const thr=Math.max(0.8,12/L.cell);
+    if(e.button!==0)return;
+    const i=hitSquad(p);if(i>=0&&i!==selSquad&&sumc(S.squads[i].comp)){selSquad=i;renderPanel();return}
+    const q=S.squads[selSquad];if(!q||!q.placed)return;
+    if(p.x<0||p.y<0||p.x>F.cols||p.y>F.rows)return;
+    const k=q.flags.findIndex(f=>Math.hypot(f.x-p.x,f.y-p.y)<thr);
+    if(k>=0)q.flags.splice(k,1);else if(q.flags.length<12)q.flags.push({x:p.x,y:p.y});else toast('깃발은 분대당 12개까지');
+    save();renderPanel();
+  }
+});
+window.addEventListener('mousemove',e=>{if(!F)return;
+  if(pan){const dx=e.clientX-pan.sx,dy=e.clientY-pan.sy;if(Math.abs(dx)+Math.abs(dy)>4)pan.moved=true;
+    if(pan.moved){V.wx=pan.wx-dx/L.cell;V.wy=pan.wy-dy/L.cell;applyView();setCursor()}return}
+  const p=toWorld(e);hover=p;
+  if(drag&&drag.kind==='camp'){const c=S.camps[drag.i];c.x=Math.floor(p.x)-drag.offx;c.y=Math.floor(p.y)-drag.offy;drag.valid=validCamp(c,c.x,c.y,0,drag.i);return}
+  if(drag&&drag.kind==='all'){const dx=snap(p.x-drag.sx),dy=snap(p.y-drag.sy);
+    S.squads.forEach((q,i)=>{q.x=drag.orig[i].x+dx;q.y=drag.orig[i].y+dy});
+    drag.valid=S.squads.every((q,i)=>!q.placed||!sumc(q.comp)||validPlace(q,q.x,q.y,0,i));return}
+  if(drag){const q=S.squads[drag.i],fm=formation(q.comp,q.cols,1);q.x=clampX(snap(p.x-drag.offx),fm.w);q.y=clampY(snap(p.y-drag.offy),fm.h);drag.valid=validPlace(q,q.x,q.y,0,drag.i)}});
+window.addEventListener('mouseup',()=>{
+  if(pan){const pp=pan;pan=null;if(!pp.moved&&pp.btn===2&&S.step===3)removeFlagNear(pp.p);setCursor();return}
+  if(!drag)return;
+  if(drag.kind==='camp'){const c=S.camps[drag.i];
+    if(!drag.valid){if(drag.was){c.x=drag.ox;c.y=drag.oy}else c.placed=false;toast('진을 칠 수 없는 위치입니다 (초록 점선 구역의 풀밭, 적 진에서 5칸 이상)')}
+    drag=null;afterCampChange();save();renderPanel();return}
+  if(drag.kind==='all'){
+    if(!drag.valid){S.squads.forEach((q,i)=>{q.x=drag.orig[i].x;q.y=drag.orig[i].y});toast('그 위치로는 모든 분대를 함께 옮길 수 없습니다 (배치 구역·장애물 확인)')}
+    drag=null;save();renderPanel();return}
+  const q=S.squads[drag.i];
+  if(!drag.valid){if(drag.was){q.x=drag.ox;q.y=drag.oy}else q.placed=false;toast('배치할 수 없는 위치입니다 (파란 구역 안, 장애물·다른 분대와 겹치지 않게)')}
+  drag=null;save();renderPanel()});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+window.addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();if(!spaceDown){spaceDown=true;setCursor()}}
+  else if(e.code==='Space'&&document.activeElement.tagName==='BUTTON'){document.activeElement.blur();e.preventDefault();spaceDown=true;setCursor()}});
+window.addEventListener('keyup',e=>{if(e.code==='Space'){spaceDown=false;setCursor()}});
+$('#zoomCtl').addEventListener('click',e=>{const b=e.target.closest('[data-z]');if(!b)return;const z=b.dataset.z;
+  if(z==='in')setZoom(V.zoom*1.4);else if(z==='out')setZoom(V.zoom/1.4);else resetView();setCursor()});
+window.addEventListener('resize',layout);
+
+// ================= 루프 =================
+let last=performance.now(),acc=0;
+function frame(now){
+  const dt=Math.min(0.1,(now-last)/1000);last=now;
+  if(S.step===4&&B&&!B.over&&!B.paused){acc+=dt*B.speed;const h=1/30;let n=0;while(acc>=h&&n<16&&!B.over){stepSim(h);acc-=h;n++}if(n>=16)acc=0}
+  draw();requestAnimationFrame(frame);
+}
+setInterval(()=>{if(S.step===4&&B){const el=$('#bstats');if(el)el.innerHTML=battleStats()}},250);
+load();ensureStage();updateSndBtn();updateSaveLbl();renderPanel();requestAnimationFrame(frame);
+// 공유 페이지(Claude 아티팩트)에서만: 계정 저장 · 파일 내려받기 기능 켜기
+if(window.claude&&typeof window.claude.use==='function'){
+  window.claude.use('downloads').then(d=>{DL=d||null}).catch(()=>{});
+  cloudInit();
+}
+</script>
+</body>
+</html>
