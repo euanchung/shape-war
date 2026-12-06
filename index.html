@@ -1903,7 +1903,7 @@ function act(a,ds){
     case 'attack':guardedStart();return;
     case 'pvpquit':ask('PvP를 그만두고 나갈까요?<br>(전투 전이라 기록은 남지 않아요)','나가기').then(ok=>{if(ok)endPvp()});return;
     case 'spd':if(B){B.speed=+ds.v;B.skip=false}try{localStorage.setItem(KEY+'.spd',ds.v)}catch(e){}break;   // 고른 속도를 다음 전투에도
-    case 'skip':if(B&&!B.over){B.skip=!B.skip;B.paused=false}break;
+    case 'skip':if(B&&!B.over){B.skip=!B.skip;B.paused=false;if(B.skip)skipKick()}break;
     case 'pause':if(B)B.paused=!B.paused;break;
     case 'surrender':if(B&&!B.over){B.over=true;showResult(false,'surrender')}return;
     default:return;
@@ -2058,10 +2058,22 @@ window.addEventListener('keydown',e=>{if(e.key==='Tab'&&!titleShown()&&!/INPUT|S
 
 // ================= 루프 =================
 let last=performance.now(),acc=0;
+// ⏭ 끝까지 빨리: 화면 갱신(requestAnimationFrame)과 따로 30ms씩 돌림 — 다른 탭·창을 보고 있어도 끝까지 진행
+// (MessageChannel은 백그라운드 탭에서도 타이머처럼 1초 단위로 느려지지 않음)
+let skipCh=null;   // 처음 쓸 때 만듦 (테스트용 Node에서 프로세스가 안 끝나는 일 방지)
+function skipPump(){
+  if(!(S.step===4&&B&&B.skip&&!B.over&&!B.paused))return;
+  const t0=performance.now();while(!B.over&&performance.now()-t0<30)stepSim(1/30);
+  if(!B.over)skipKick();
+}
+function skipKick(){
+  if(!skipCh&&typeof MessageChannel==='function'&&typeof document!=='undefined'&&document.hidden!==undefined){skipCh=new MessageChannel();skipCh.port1.onmessage=skipPump}
+  if(skipCh)skipCh.port2.postMessage(0);else setTimeout(skipPump,0);
+}
 function frame(now){
   const dt=Math.min(0.1,(now-last)/1000);last=now;
   if(S.step===4&&B&&!B.over&&!B.paused){const h=1/30;
-    if(B.skip){const t0=performance.now();while(!B.over&&performance.now()-t0<30)stepSim(h);acc=0}   // ⏭ 끝까지 빨리: 프레임마다 30ms씩 최대한 진행
+    if(B.skip)acc=0;   // ⏭ 끝까지 빨리는 skipPump가 따로 돌림 (화면은 계속 그림)
     else{acc+=dt*B.speed*TIME_SCALE;let n=0;while(acc>=h&&n<24&&!B.over){stepSim(h);acc-=h;n++}if(n>=24)acc=0}}
   requestAnimationFrame(frame);   // 먼저 다음 프레임을 예약해 두어, 그리기 오류가 나도 화면이 멈추지 않게
   draw();
