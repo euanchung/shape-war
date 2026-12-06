@@ -1154,10 +1154,14 @@ function think(u,dt){
   // 대기: 마지막 깃발 주변에서 흩어졌으면 다시 깃발로 모임
   if(sq.rally&&Math.hypot(u.x-sq.rally.x,u.y-sq.rally.y)>sq.packR)moveTo(u,sq.rally.x,sq.rally.y,u.d.speed,dt);
 }
+function counterGo(side){const o=B.side[1-side];if(!o.length)return true;
+  const oa=o.filter(u=>u.alive).length,ma=B.side[side].filter(u=>u.alive).length;
+  return (oa<=o.length*0.2&&ma>=oa*3)||(bclock()>=TIME_LIMIT-40&&ma>oa)}   // 적이 크게 줄고 우리가 확실히 많을 때만
 function updSquads(dt){
   for(const s of B.squads){
     const al=s.units.filter(u=>u.alive);if(!al.length)continue;
     if(s.side===1&&s.after==='hold'&&B.time>25)s.after='charge';
+    if(s.after==='counter'&&counterGo(s.side))s.after='charge';   // 반격 명령: 지키다가 때가 되면 돌격
     let ms=Infinity;for(const u of al)if(u.type!=='ninja')ms=Math.min(ms,u.d.speed);s.march=ms===Infinity?4:ms;
     if(!s.cur&&s.flags.length){let cx=0,cy=0;al.forEach(u=>{cx+=u.x;cy+=u.y});cx/=al.length;cy/=al.length;
       let bi=0,bd=1e9;s.flags.forEach((f,i)=>{const d=Math.hypot(f.x-cx,f.y-cy);if(d<bd){bd=d;bi=i}});s.cur=s.flags.splice(bi,1)[0];s.best=1e9;s.stuck=0}
@@ -1727,13 +1731,13 @@ function panelPlan(){
   let h=`<h2>③ 작전</h2><p class="muted">분대를 고르고 전쟁터를 클릭해 <b>깃발</b>을 꽂으세요. 분대는 가장 가까운 깃발부터 차례로 이동합니다. 깃발을 다시 클릭하거나 우클릭하면 제거됩니다. 마우스 휠로 확대해서 정밀하게 꽂을 수 있어요.<br>탐지 거리 안에 적이 들어오면 이동보다 전투가 우선입니다.</p>
    <div class="box quick"><button class="primary" data-act="autoplan">🧠 자동 작전 (모든 분대)</button><div class="muted" style="margin:2px 0 0">적 구성을 보고 분대마다 우선 공격 대상을 정하고(궁수→적 궁수·기병, 기병→적 궁수·투척기, 투척기→밀집한 보병), 닌자는 벽을 넘어 적 후방으로 보내요. 나머지는 흩어지지 않고 다 함께 돌격합니다. 그다음 깃발을 더 꽂아 직접 고칠 수 있어요.</div></div>`;
   for(const {q,i} of act){const pn=PRIO().find(p=>p[0]===q.priority)[1];
-    h+=`<div class="sq ${i===selSquad?'sel':''}" data-act="sel" data-i="${i}"><b>분대 ${i+1}</b> · ${sumc(q.comp)}명 · 🚩${q.flags.length} · 우선: ${pn} · ${q.after==='hold'?'대기':'돌격'}<div style="margin-top:3px">${compChips(q.comp,BLUE)}</div></div>`}
+    h+=`<div class="sq ${i===selSquad?'sel':''}" data-act="sel" data-i="${i}"><b>분대 ${i+1}</b> · ${sumc(q.comp)}명 · 🚩${q.flags.length} · 우선: ${pn} · ${q.after==='hold'?'대기':q.after==='counter'?'반격':'돌격'}<div style="margin-top:3px">${compChips(q.comp,BLUE)}</div></div>`}
   const q=S.squads[selSquad];
   if(q&&q.placed){
     h+=`<div class="box"><b>분대 ${selSquad+1} 명령</b>
      <label class="lb">우선 공격 대상</label><select data-act="prio">${PRIO().map(p=>`<option value="${p[0]}" ${q.priority===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select>
      ${q.priority==='crown'?'<div class="muted" style="margin:2px 0 0">👑 탐지 거리 안에 적 왕관이 보이면 왕관부터 공격하고, 깃발 도착 후 "돌격"이면 적 왕관으로 곧장 향해요 (가는 길에 가까이 온 적과는 싸워요).</div>':''}
-     <label class="lb">깃발 도착 후</label><select data-act="after"><option value="charge" ${q.after!=='hold'?'selected':''}>돌격 — 가장 가까운 적에게</option><option value="hold" ${q.after==='hold'?'selected':''}>대기 — 그 자리에서 방어</option></select>
+     <label class="lb">깃발 도착 후</label><select data-act="after"><option value="charge" ${q.after!=='hold'&&q.after!=='counter'?'selected':''}>돌격 — 가장 가까운 적에게</option><option value="hold" ${q.after==='hold'?'selected':''}>대기 — 그 자리에서 방어</option><option value="counter" ${q.after==='counter'?'selected':''}>반격 — 지키다가 적이 20% 이하로 줄고 우리가 3배 넘게 많으면 돌격</option></select>
      <div class="row" style="margin-top:8px"><button data-act="clearflags">깃발 모두 제거</button></div></div>`}
   h+=`<div class="row"><button data-act="range" class="${showRange?'on':''}">적 원거리 사거리 보기</button></div>
    <div class="muted">적군은 공격 개시 순간 우리 배치를 보고 스스로 작전을 짭니다.</div>
