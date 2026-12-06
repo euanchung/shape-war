@@ -1836,10 +1836,12 @@ function panelPlan(){
   return h;
 }
 function panelBattle(){
-  return `<h2>④ 전투</h2><div id="bstats">${battleStats()}</div>
+  // 조작 버튼을 위에 둠: 아래 전황 상자는 병종이 줄면 높이가 바뀌어 버튼이 움직이므로
+  return `<h2>④ 전투</h2>
   <div class="row">속도 ${[1,2,4,8].map(v=>`<button data-act="spd" data-v="${v}" class="${B&&B.speed===v&&!B.skip?'on':''}">${v}x</button>`).join('')}
    <button data-act="pause">${B&&B.paused?'▶ 계속':'⏸ 일시정지'}</button></div>
   <div class="row"><button data-act="skip" class="${B&&B.skip?'on':''}" title="남은 전투를 최대한 빠르게 끝까지 진행합니다 (결과는 똑같아요)">⏭ 끝까지 빨리</button></div>
+  <div id="bstats">${battleStats()}</div>
   <div class="row" style="margin-top:14px"><button class="danger" data-act="surrender">항복</button></div>`;
 }
 function battleStats(){
