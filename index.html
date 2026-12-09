@@ -23,6 +23,7 @@ header{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#141
 main{flex:1;display:flex;min-height:0}
 aside{width:360px;flex-shrink:0;overflow-y:auto;padding:14px;background:#181e26;border-right:1px solid #2c3542}
 #fieldWrap{flex:1;position:relative;min-width:0;overflow:hidden}
+#fieldWrap canvas.layer{position:absolute;left:0;top:0;pointer-events:none;display:none}
 /* 옆 패널 접기: 접으면 전쟁터가 화면 대부분을 차지 */
 #app.collapsed aside{display:none}
 #panelTog{position:absolute;left:0;top:12px;z-index:5;padding:14px 5px;border-radius:0 9px 9px 0;border-left:none;background:#28323fe6;font-size:13px;line-height:1}
@@ -188,7 +189,7 @@ header{flex-wrap:wrap;row-gap:6px}
   </header>
   <main>
     <aside id="panel"></aside>
-    <div id="fieldWrap"><canvas id="cv"></canvas><div id="toast"></div>
+    <div id="fieldWrap"><canvas id="cv"></canvas><canvas id="pcv" class="layer"></canvas><canvas id="ocv" class="layer"></canvas><div id="toast"></div>
       <button id="panelTog" title="옆 패널 닫기 (단축키 Tab)">◀</button>
       <div id="zoomCtl"><button data-z="out" title="축소">－</button><span id="zoomLbl">100%</span><button data-z="in" title="확대">＋</button><button data-z="fit" title="전체 보기">전체</button></div>
       <div id="viewHint">마우스 휠: 확대/축소 · 우클릭/휠클릭 드래그 또는 스페이스+드래그: 화면 이동</div></div>
@@ -971,12 +972,14 @@ function autoPlan(){
 }
 
 // ================= 레이아웃 / 그리기 =================
-const cv=$('#cv'),ctx=cv.getContext('2d'),tc=document.createElement('canvas'),tctx=tc.getContext('2d');
+const cv=$('#cv'),tc=document.createElement('canvas'),tctx=tc.getContext('2d');
+let ctx=cv.getContext('2d');   // 전투 위 표시(기술·일시정지)를 GPU 그림 위 캔버스(ocv)에 그릴 때 잠깐 바꿔 씀
 const L={cell:10,ox:0,oy:0,W:0,H:0,dpr:1};
 const V={zoom:1,wx:null,wy:null};   // 확대 배율, 화면 중앙에 오는 전쟁터 좌표
 function layout(){
   const w=$('#fieldWrap'),W=w.clientWidth,H=w.clientHeight,d=window.devicePixelRatio||1;
   cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';Object.assign(L,{W,H,dpr:d});
+  gpuResize();
   if(F){L.fit=Math.max(1,Math.min((W-20)/F.cols,(H-20)/F.rows));applyView()}   // 화면이 아주 작거나 숨겨져 있어도 칸 크기는 양수로
 }
 function applyView(){
@@ -1077,6 +1080,8 @@ function draw(){
     ctx.fillStyle='#000a';ctx.fillRect(X,Y,W,bh);ctx.fillStyle=k.flash>0?'#fff':k.crown?(k.side?'#ff6a5a':'#5b9bff'):'#ffb347';ctx.fillRect(X,Y,W*hp/k.maxHp,bh);
     if(k.crown){const fs=Math.max(10,Math.min(14,c*0.9));ctx.font=`bold ${fs}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='bottom';
       ctx.lineWidth=3;ctx.strokeStyle='#000a';const tx=clamp(X+W/2,fs*2,L.W-fs*2),txt='👑 '+Math.ceil(hp);ctx.strokeText(txt,tx,Y-2);ctx.fillStyle='#fff';ctx.fillText(txt,tx,Y-2)}}
+  const gb=S.step===4&&!!B&&gpuActive(),disp=gb?'block':'none';
+  if(pcv.style.display!==disp){pcv.style.display=ocv.style.display=disp}
   if(S.step<4)drawPrep();else drawBattle();
 }
 function drawCamps(){
@@ -1115,6 +1120,87 @@ function drawPrep(){
   }
   drawHoverTip();
 }
+
+// ================= GPU 그리기 (PixiJS · WebGL) =================
+// 큰 전투의 병사·체력 막대·발사체·효과를 GPU로 한 번에 그림 (vendor/pixi.min.js, MIT).
+// 지형·성·깃발은 아래 캔버스(cv), 기술 표시·일시정지는 맨 위 캔버스(ocv)에 예전처럼 그림.
+// 파일을 못 불러오거나 WebGL이 안 되면 예전 Canvas 2D로 그림 (전투 패널의 'GPU 그리기' 버튼으로 끄고 켬)
+const GPU={on:true,state:'idle',r:null,stage:null,pc:null,pool:[],tex:null,err:'',col:new Map()};
+try{GPU.on=localStorage.getItem(KEY+'.gpu')!=='0'}catch(e){}
+const pcv=$('#pcv'),ocv=$('#ocv'),octx=ocv.getContext('2d');
+const gpuActive=()=>GPU.on&&GPU.state==='ready';
+function gpuLoad(){
+  if(!GPU.on||(GPU.state!=='idle'&&GPU.state!=='fail')||GPU.r&&GPU.state==='fail')return;
+  GPU.state='loading';
+  const go=()=>{if(typeof PIXI==='undefined'||!PIXI.autoDetectRenderer){gpuFail('PixiJS를 불러오지 못했어요');return}gpuInit()};
+  if(typeof PIXI!=='undefined'){go();return}
+  try{const sc=document.createElement('script');sc.src='vendor/pixi.min.js';sc.async=true;sc.onload=go;sc.onerror=()=>gpuFail('PixiJS 파일을 불러오지 못했어요');
+    document.head.appendChild(sc)}catch(e){gpuFail('PixiJS를 불러오지 못했어요')}
+}
+async function gpuInit(){
+  try{
+    const r=await PIXI.autoDetectRenderer({canvas:pcv,width:Math.max(1,L.W),height:Math.max(1,L.H),resolution:L.dpr||1,
+      backgroundAlpha:0,antialias:false,preference:'webgl',autoDensity:false});
+    GPU.r=r;GPU.stage=new PIXI.Container();GPU.tex=gpuAtlas();
+    GPU.pc=new PIXI.ParticleContainer({texture:GPU.tex.solid,dynamicProperties:{position:true,rotation:true,vertex:true,uvs:true,color:true}});
+    GPU.stage.addChild(GPU.pc);
+    pcv.addEventListener('webglcontextlost',e=>{e.preventDefault();gpuFail('그래픽 장치(WebGL) 연결이 끊겼어요')});
+    GPU.state='ready';gpuResize();
+    if(S&&S.step===4)renderPanel();
+  }catch(e){console.warn('GPU 그리기를 켜지 못함',e);gpuFail('WebGL을 켜지 못했어요')}
+}
+function gpuFail(msg){GPU.state='fail';GPU.err=msg;pcv.style.display=ocv.style.display='none';
+  if(S&&S.step===4){toast('⚠ '+msg+' — 기본 그리기로 할게요');renderPanel()}}
+function gpuResize(){   // layout()이 이 코드보다 먼저 불릴 수도 있어 오류는 무시
+  try{ocv.width=L.W*L.dpr;ocv.height=L.H*L.dpr;ocv.style.width=L.W+'px';ocv.style.height=L.H+'px';
+    if(GPU.r){GPU.r.resize(Math.max(1,L.W),Math.max(1,L.H),L.dpr||1);pcv.style.width=L.W+'px';pcv.style.height=L.H+'px'}}catch(e){}
+}
+// 모양 그림 한 장(아틀라스): 병종 7개 × (파랑·빨강·맞아서 흰색 2) + 화살·돌·돌 그림자·고리·타격·흰 네모
+const GA={C:64,S0:40};   // 칸 64px, 크기 1인 병사를 40px로 그림 (남는 곳은 테두리 여백)
+function gpuAtlas(){
+  const C=GA.C,S0=GA.S0,per=16,a=document.createElement('canvas');a.width=C*per;a.height=C*4;const g=a.getContext('2d');
+  const pos={};let k=0;
+  const cell=(name,fn)=>{const x=(k%per)*C,y=Math.floor(k/per)*C;k++;g.save();g.translate(x+C/2,y+C/2);fn(g);g.restore();pos[name]=[x,y]};
+  const shp=(shape,fill,stroke,sz,lw)=>g=>{g.beginPath();addShape(g,shape,0,0,sz,0);g.fillStyle=fill;g.fill();if(stroke){g.lineWidth=lw;g.strokeStyle=stroke;g.stroke()}};
+  for(const t of ORDER){const sh=TYPES[t].shape,lw=S0*0.08;
+    cell(t+'0',shp(sh,BLUE,BLUE_S,S0,lw));cell(t+'1',shp(sh,RED,RED_S,S0,lw));cell(t+'f0',shp(sh,'#fff',BLUE_S,S0,lw));cell(t+'f1',shp(sh,'#fff',RED_S,S0,lw))}
+  cell('arrow',shp('triangle','#8a8a8a','#555',S0,S0*0.08));
+  cell('stone',shp('pentagon','#7d7d7d','#4a4a4a',S0,S0*0.08));
+  cell('shadow',g=>{g.beginPath();g.ellipse(0,0,24,12,0,0,Math.PI*2);g.fillStyle='#fff';g.fill()});
+  cell('ring',g=>{g.beginPath();g.arc(0,0,28,0,Math.PI*2);g.lineWidth=3;g.strokeStyle='#fff';g.stroke()});
+  cell('hit',g=>{g.beginPath();g.moveTo(-20,-20);g.lineTo(20,20);g.lineWidth=4;g.lineCap='round';g.strokeStyle='#fff';g.stroke()});
+  cell('solid',g=>{g.fillStyle='#fff';g.fillRect(-C/2,-C/2,C,C)});
+  const src=new PIXI.CanvasSource({resource:a,autoGenerateMipmaps:true,scaleMode:'linear'}),T={};
+  for(const n in pos){const [x,y]=pos[n],f=n==='solid'?new PIXI.Rectangle(x+C/2-4,y+C/2-4,8,8):new PIXI.Rectangle(x,y,C,C);T[n]=new PIXI.Texture({source:src,frame:f})}
+  return T;
+}
+function gpuCol(c){let v=GPU.col.get(c);if(v===undefined){v=parseInt(c.slice(1,7),16);GPU.col.set(c,v)}return v}
+// 전투 한 장면: 병사 → 체력 막대 → 화살 → 돌 그림자 → 돌 → 효과 (예전 Canvas 2D와 같은 순서·모양·색)
+function gpuBattle(){
+  const c=L.cell,VW=L.W,VH=L.H,pool=GPU.pool,T=GPU.tex,S0=GA.S0;let n=0;
+  const off=(X,Y,s)=>X<-s||Y<-s||X>VW+s||Y>VH+s;
+  const put=(tex,x,y,sx,sy,rot,tint,alpha,ax)=>{let p=pool[n];if(!p)p=pool[n]=new PIXI.Particle({texture:tex,anchorX:0.5,anchorY:0.5});n++;
+    p.texture=tex;p.x=x;p.y=y;p.scaleX=sx;p.scaleY=sy;p.rotation=rot;
+    if(p.anchorX!==ax){p.anchorX=p.anchorY=ax}
+    if(p._tn!==tint){p.tint=tint;p._tn=tint}if(p._an!==alpha){p.alpha=alpha;p._an=alpha}};
+  const bars=[];
+  for(let side=0;side<2;side++)for(const u of B.side[side]){if(!u.alive)continue;const X=SX(u.x),Y=SY(u.y),sz=u.d.size*c;if(off(X,Y,sz))continue;
+    const sc=sz/S0;put(T[u.type+(u.flash>0?'f':'')+side],X,Y,sc,sc,u.d.shape==='triangle'&&u.face<=0?Math.PI:0,0xffffff,1,0.5);
+    if(u.hp<u.d.hp&&c>=4)bars.push(u)}
+  for(const u of bars){const sz=u.d.size*c,w=sz*0.9,x=SX(u.x)-w/2,y=SY(u.y)-sz*0.62-3,r=u.hp/u.d.hp;
+    put(T.solid,x,y,w/8,2.5/8,0,0x000000,0.667,0);
+    put(T.solid,x,y,w*Math.max(0,r)/8,2.5/8,0,r>0.5?0x6fdc6f:r>0.25?0xffd166:0xff6a5a,1,0)}
+  if(B.proj.length){const as=0.3*c/(S0*0.6),s=TYPES.cat.size*c*0.8;
+    for(const p of B.proj){if(p.k!=='arrow')continue;const X=SX(p.x),Y=SY(p.y);if(off(X,Y,c))continue;put(T.arrow,X,Y,as,as,p.ang,0xffffff,1,0.5)}
+    for(const p of B.proj){if(p.k==='arrow')continue;const X=SX(p.x),Y=SY(p.y);if(off(X,Y,s+p.h*c))continue;put(T.shadow,X,Y,s*0.4/24,s*0.2/12,0,0x000000,0.2,0.5)}
+    for(const p of B.proj){if(p.k==='arrow')continue;const X=SX(p.x),Y=SY(p.y-p.h);if(off(X,Y,s))continue;put(T.stone,X,Y,s/S0,s/S0,0,0xffffff,1,0.5)}}
+  for(const f of B.fx){const a=1-f.t/f.T;if(a<=0)continue;const X=SX(f.x),Y=SY(f.y);if(off(X,Y,(f.r1||2)*c))continue;
+    if(f.k==='ring'){const rr=Math.max(1,lerp(f.r0,f.r1,f.t/f.T)*c)/28;put(T.ring,X,Y,rr,rr,0,gpuCol(f.col),a,0.5)}
+    else if(f.k==='death'){const d=TYPES[f.type],sc=d.size*c*(1-f.t/f.T*0.6)/S0;put(T[f.type+f.side],X,Y,sc,sc,0,0xffffff,a,0.5)}
+    else{const sc=c*0.35/20;put(T.hit,X,Y,sc,sc,0,0xffffff,a,0.5)}}
+  const ch=GPU.pc.particleChildren;ch.length=0;for(let i=0;i<n;i++)ch.push(pool[i]);GPU.pc.update();
+  GPU.r.render(GPU.stage);
+}
 // ---- 전투 화면 그리기 ----
 // 큰 전투(6000명+)에서 병사·발사체·효과를 하나씩 칠하면 프레임마다 수십 ms가 걸려 화면이 끊김.
 // 같은 색·굵기끼리 몇 개씩 묶어 한 번에 칠하고, 화면 밖은 건너뜀 (모양·색은 그대로).
@@ -1137,6 +1223,11 @@ const ALV=a=>Math.round(Math.max(0,a)*16);   // 흐려지는 효과는 투명도
 function drawBattle(){
   const c=L.cell,VW=L.W,VH=L.H;
   for(const q of B.squads){if(q.side!==0||!q.units.some(u=>u.alive))continue;const fl=(q.cur?[q.cur]:[]).concat(q.flags);fl.forEach(f=>drawFlag(f.x,f.y,String(q.label),BLUE,0.45))}
+  if(gpuActive()){
+    try{gpuBattle()}catch(e){console.warn('GPU 그리기 오류',e);gpuFail('GPU 그리기 중 오류가 났어요');return drawBattle()}
+    const m=ctx;ctx=octx;octx.setTransform(L.dpr,0,0,L.dpr,0,0);octx.clearRect(0,0,L.W,L.H);
+    try{drawBattleTop()}finally{ctx=m}
+    return}
   const off=(X,Y,s)=>X<-s||Y<-s||X>VW+s||Y>VH+s;
   const bars=[];
   for(let side=0;side<2;side++){
@@ -1176,6 +1267,9 @@ function drawBattle(){
       else{pbStart(null,'#fff',1.5);const s=c*0.35;for(const f of list){const X=SX(f.x),Y=SY(f.y);ctx.moveTo(X-s,Y-s);ctx.lineTo(X+s,Y+s);pbAdd()}}
       pbFlush()}
     ctx.globalAlpha=1}
+  drawBattleTop();
+}
+function drawBattleTop(){   // 병사 위에 그리는 것: 날씨·기술 표시·일시정지
   drawCommand();
   if(B.paused){ctx.fillStyle='#000a';ctx.fillRect(10,10,96,30);ctx.fillStyle='#fff';ctx.font='bold 15px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('⏸ 일시정지',58,25)}
 }
@@ -2228,6 +2322,7 @@ function panelBattle(){
   return `<h2>④ 전투</h2>${B&&B.ev?evtBox():''}
   <div class="row">속도 ${[1,2,4,8].map(v=>`<button data-act="spd" data-v="${v}" class="${B&&B.speed===v&&!B.skip?'on':''}">${v}x</button>`).join('')}
    <button data-act="pause">${B&&B.paused?'▶ 계속':'⏸ 일시정지'}</button></div>
+  <div class="row"><button data-act="gpu" class="${gpuActive()?'on':''}" title="병사·발사체·효과를 GPU(WebGL)로 그려 큰 전투에서도 부드럽게. 화면이 이상하면 끄세요">⚡ GPU 그리기 ${!GPU.on?'꺼짐':GPU.state==='ready'?'켜짐':GPU.state==='fail'?'실패 — 기본 그리기 중':'준비 중…'}</button></div>
   <div class="row"><button data-act="skip" class="${B&&B.skip?'on':''}" title="남은 전투를 최대한 빠르게 끝까지 진행합니다 (결과는 똑같아요)">⏭ 끝까지 빨리</button></div>
   ${skillBox()}<div id="bstats">${battleStats()}</div>
   <div class="row" style="margin-top:14px"><button class="danger" data-act="surrender">항복</button></div>`;
@@ -2265,6 +2360,8 @@ function act(a,ds,ev){
   if(['sqn','autoform','smartform','quick','quickgo','pload','split','unplaceall'].includes(a))selSet.clear();
   switch(a){
     case 'sk':useSkill(ds.v);return;
+    case 'gpu':GPU.on=!GPU.on;try{localStorage.setItem(KEY+'.gpu',GPU.on?'1':'0')}catch(e){}
+      if(GPU.on&&GPU.state==='fail'&&!GPU.r)GPU.state='idle';if(GPU.on)gpuLoad();renderPanel();return;
     case 'undo':undoDo(false);return;
     case 'redo':undoDo(true);return;
     case 'gfront':groupFront();break;
@@ -2660,6 +2757,7 @@ function openGuide(p){
     r=>{if(r==='next'||r==='prev'){setTimeout(()=>openGuide(p+(r==='next'?1:-1)),0);return false}},'wide');
 }
 load();ensureStage();setPanel(panelOpen);updateSndBtn();updateSaveLbl();renderPanel();requestAnimationFrame(frame);showTitle('start');authInit();
+setTimeout(gpuLoad,800);   // GPU 그리기 준비 (첫 화면을 먼저 띄운 뒤)
 // 공유 페이지(Claude 아티팩트)에서만: 계정 저장 · 파일 내려받기 기능 켜기
 if(window.claude&&typeof window.claude.use==='function'){
   window.claude.use('downloads').then(d=>{DL=d||null}).catch(()=>{});
