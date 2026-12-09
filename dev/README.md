@@ -14,3 +14,4 @@ node dev/harness.js index.html dev/tnew.js
 - `tmanual.js` — 직접 편성·배치 도구: 되돌리기, 여러 분대 고르기, 방향키 이동, 앞줄 맞추기, 위아래 고르게, 합치기, 복제, 대형 돌리기, 여러 분대 깃발
 - `tskill.js` — 지휘관 기술(화살비·돌격 나팔·방패벽)과 전장 상황으로 큰 전투를 끝까지 (`SAVE=저장파일 ST=81,83,84 node dev/harness.js index.html dev/tskill.js`)
 - `worker-check.js` — 전투 계산 워커(별도 스레드)가 예전 방식과 똑같이 계산하는지 브라우저 콘솔에서 확인 (파일 안 설명 참고). 워커는 Node 테스트에서는 쓰이지 않고 예전 방식으로 돕니다
+- `tfeat.js` — 전투 속도(2·3배), 병력 흐름 그래프, 미니맵 그리기 오류 없음 (`SAVE=저장파일 ST=47 node dev/harness.js index.html dev/tfeat.js`). 미니맵 위치·클릭 이동은 브라우저에서 확인
