@@ -398,7 +398,16 @@ function drawShape(ctx,shape,X,Y,sz,fill,stroke,ang=0){
 
 // ================= 분대 대형 =================
 // facing 1: 앞이 오른쪽(아군), -1: 앞이 왼쪽(적군). cols = 가로(열 수)
+// 대형 계산은 같은 구성·가로 수·방향이면 결과가 늘 같으므로 기억해 두고 다시 씀 (결과 객체는 읽기만 할 것).
+// 배치 자리를 찾을 때 수천 번 불려서, 큰 군대(80스테이지+)에서 새 스테이지 진입이 수 초씩 멈추던 원인
+const FMC=new Map();
 function formation(comp,cols,facing){
+  let key=facing+'|'+cols;for(const t of FRONT)key+='|'+(comp[t]||0);
+  let r=FMC.get(key);if(r)return r;
+  if(FMC.size>300)FMC.clear();
+  r=formationCalc(comp,cols,facing);FMC.set(key,r);return r;
+}
+function formationCalc(comp,cols,facing){
   const list=[];for(const t of FRONT)for(let i=0;i<(comp[t]||0);i++)list.push(t);
   const n=list.length;if(!n)return{units:[],w:0,h:0,n:0,c:0,r:0};
   const c=clamp(cols|0||1,1,n),r=Math.ceil(n/c),GAP=0,columns=[];   // 병사 간격 1칸 → 진 칸에 딱 맞게
@@ -649,18 +658,42 @@ function deployXRange(side){let a=side?F.zoneE[0]:0,b=side?F.cols:F.zoneP[1];con
 function validPlace(sq,x,y,side,ignore){
   const fm=formation(sq.comp,sq.cols,side?-1:1),e=1e-6;
   if(x<-e||y<-e||x+fm.w>F.cols+e||y+fm.h>F.rows+e)return false;
-  for(const u of fm.units){const px=x+u.dx,py=y+u.dy,r=TYPES[u.type].size*0.47;
-    if(blockedCircle(px,py,r))return false;
-    for(let cy=Math.floor(py-r);cy<=Math.floor(py+r-1e-6);cy++)for(let cx=Math.floor(px-r);cx<=Math.floor(px+r-1e-6);cx++)if(!deployable(side,cx,cy))return false}
+  // 다른 분대와 겹치는지 먼저 (가장 쌈). 아래 병사별 지형 검사와 순서만 바뀌었고 결과는 같음
   const list=side?F.enemySquads:S.squads;
   for(let i=0;i<list.length;i++){if(i===ignore)continue;const o=list[i];if(!o.placed)continue;const of=formation(o.comp,o.cols,side?-1:1);if(!of.n)continue;
     if(x<o.x+of.w+0.25&&x+fm.w+0.25>o.x&&y<o.y+of.h+0.25&&y+fm.h+0.25>o.y)return false}
+  for(const u of fm.units){const px=x+u.dx,py=y+u.dy,r=TYPES[u.type].size*0.47;
+    if(blockedCircle(px,py,r))return false;
+    for(let cy=Math.floor(py-r);cy<=Math.floor(py+r-1e-6);cy++)for(let cx=Math.floor(px-r);cx<=Math.floor(px+r-1e-6);cx++)if(!deployable(side,cx,cy))return false}
   return true;
 }
 // 분대 역할: 구성으로 판단 (적 분대는 만들 때 정한 역할을 씀)
 function squadRole(c){const n=sumc(c);if(!n)return'front';
   if((c.cat||0)*2>=n)return'cat';if(((c.archer||0)+(c.cat||0))*2>=n)return'ranged';
   if((c.ninja||0)*2>=n)return'ninja';if((c.cav||0)*2>=n)return'flank';return'front'}
+// 자동 배치의 지형 점수 합(분대 병사들이 놓일 칸의 점수 합)을 빨리 구하기.
+// 예전에는 후보 자리(수만 곳)마다 병사 수백 명을 하나씩 더해서, 큰 군대면 새 스테이지 진입이 수십 초 멈췄음.
+// 같은 열(가로 위치)의 병사들은 칸 오프셋이 같으므로, 열 모양별로 '세로 합 표'를 만들어 두고 열 수만큼만 더함.
+// 점수는 모두 0.5의 배수라 더하는 순서가 달라도 값이 정확히 같음 → 배치 결과도 예전과 같음.
+// x·y가 정수가 아니거나 경계에 닿는 등 조건이 안 맞으면 null (예전 식을 씀)
+function penSumFast(fm,pen,x0,xEnd,yEnd){
+  const {cols,rows}=F,us=fm.units,n=us.length;
+  if(!n||!Number.isInteger(x0)||xEnd<x0||yEnd<0)return null;
+  const xL=x0+Math.floor(xEnd-x0),yL=Math.floor(yEnd),ny=yL+1;
+  const byOx=new Map();
+  for(const u of us){const ox=Math.floor(u.dx),oy=Math.floor(u.dy);
+    if(!(u.dx>=0&&u.dy>=0&&u.dx-ox<=1-1e-9&&u.dy-oy<=1-1e-9))return null;   // floor(x+dx)=x+floor(dx)가 보장되는 경우만
+    if(xL+ox>cols-1||yL+oy>rows-1)return null;   // 경계에서 잘리는(min으로 줄이는) 경우는 예전 식
+    let a=byOx.get(ox);if(!a)byOx.set(ox,a=[]);a.push(oy)}
+  const tabs=new Map(),colsList=[];   // 열 모양(세로 오프셋 목록)별 표: tab[(cx-base)*ny+y] = 그 열 병사들 점수 합
+  for(const [ox,oys] of byOx){const key=oys.join(',');let t=tabs.get(key);
+    if(!t){t={lo:Infinity,hi:-Infinity,oys,arr:null};tabs.set(key,t)}
+    t.lo=Math.min(t.lo,x0+ox);t.hi=Math.max(t.hi,xL+ox);colsList.push([ox,t])}
+  for(const t of tabs.values()){const w=t.hi-t.lo+1,arr=t.arr=new Float64Array(w*ny);
+    for(let cx=t.lo;cx<=t.hi;cx++){const base=(cx-t.lo)*ny;
+      for(let y=0;y<ny;y++){let s=0;for(const oy of t.oys)s+=pen[cx+(y+oy)*cols];arr[base+y]=s}}}
+  return {ny,list:colsList.map(([ox,t])=>({off:ox-t.lo,arr:t.arr}))};   // 점수 합 = Σ arr[(x+off)*ny+y]
+}
 // 자동 배치(우리·적 공용): 역할 + 지형을 보고 자리 선택
 //  전열은 맨 앞(진 포함), 궁수는 그 뒤, 투척기는 더 뒤, 기병은 장애물이 적은 측면, 닌자는 후방 옆
 function deploySmart(list,side,onlyUnplaced){
@@ -684,12 +717,22 @@ function deploySmart(list,side,onlyUnplaced){
   const topC=sideCost(0,rows*0.3),botC=sideCost(rows*0.7,rows),clear=Math.abs(topC-botC)>rows*cols*0.01;
   const flankYs=flanks.length>=2&&!clear?[0.12,0.88]:topC<=botC?[0.12,0.3]:[0.88,0.7];
   const place=(o,off,py,pen)=>{   // off: 맨 앞줄에서 뒤로 몇 칸
-    const {w,h}=o.fm,px=side?x0+off:x1-off-w,c=[];
+    const {w,h}=o.fm,px=side?x0+off:x1-off-w;
+    const fp=penSumFast(o.fm,pen,x0,x1-w+1e-6,rows-h+1e-6),cx=[],cy=[],sc=[];
     for(let x=x0;x<=x1-w+1e-6;x+=1)for(let y=0;y<=rows-h+1e-6;y+=1){
-      let ps=0;for(const u of o.fm.units)ps+=pen[Math.min(cols-1,Math.floor(x+u.dx))+Math.min(rows-1,Math.floor(y+u.dy))*cols];
-      c.push([x,y,Math.abs(x-px)*3+Math.abs(y+h/2-py)+ps/o.fm.n*3])}
-    c.sort((a,b)=>a[2]-b[2]);
-    for(const [x,y] of c)if(validPlace(o.s,x,y,side,o.i)){o.s.x=x;o.s.y=y;o.s.placed=true;return}
+      let ps=0;
+      if(fp){const L=fp.list,ny=fp.ny;for(let j=0;j<L.length;j++)ps+=L[j].arr[(x+L[j].off)*ny+y]}
+      else for(const u of o.fm.units)ps+=pen[Math.min(cols-1,Math.floor(x+u.dx))+Math.min(rows-1,Math.floor(y+u.dy))*cols];
+      cx.push(x);cy.push(y);sc.push(Math.abs(x-px)*3+Math.abs(y+h/2-py)+ps/o.fm.n*3)}
+    // 점수가 낮은 자리부터 (같으면 먼저 만든 자리부터 — 예전의 안정 정렬과 같은 순서) 놓을 수 있는지 검사.
+    // 대개 앞 몇 곳에서 정해지므로 수만 곳을 다 정렬하지 않고 가장 낮은 곳부터 찾다가, 8번 넘게 안 되면 나머지를 정렬
+    const N=sc.length,used=new Uint8Array(N);
+    const tryAt=i=>{if(!validPlace(o.s,cx[i],cy[i],side,o.i))return false;o.s.x=cx[i];o.s.y=cy[i];o.s.placed=true;return true};
+    for(let k=0;k<8;k++){let bi=-1,bv=Infinity;for(let i=0;i<N;i++)if(!used[i]&&sc[i]<bv){bv=sc[i];bi=i}
+      if(bi<0)return;used[bi]=1;if(tryAt(bi))return}
+    const rest=[];for(let i=0;i<N;i++)if(!used[i])rest.push(i);
+    rest.sort((a,b)=>sc[a]-sc[b]||a-b);
+    for(const i of rest)if(tryAt(i))return;
   };
   fronts.forEach((o,k)=>place(o,0,rows*(k+1)/(fronts.length+1),penM));
   ranged.forEach((o,k)=>place(o,depth+1,rows*(k+1)/(ranged.length+1),penR));
