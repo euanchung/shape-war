@@ -210,6 +210,8 @@ header{flex-wrap:wrap;row-gap:6px}
   <div class="tBottom" id="tBottom"></div>
 </div>
 <script>
+// 이 스크립트의 소스: 전투 계산 워커가 같은 게임 코드를 그대로 쓰도록 (워커 안에서는 빈 문자열)
+const SIM_SRC=(()=>{try{const t=document.currentScript&&document.currentScript.textContent;return typeof t==='string'?t:''}catch(e){return ''}})();
 'use strict';
 // ================= 데이터 =================
 const TYPES = {
@@ -1372,12 +1374,17 @@ function battleTypes(ev){
     o[t]=d}return o});
 }
 // 기술 쓰기. 화살비는 처음 누르면 조준(전쟁터 클릭 대기), 자리를 주면 발사
+function skillEffect(k,x,y){   // 전투 계산 쪽 효과 (계산 워커에서도 이 함수를 씀)
+  if(k==='arrow')B.rain.push({side:0,x:clamp(x,0,F.cols),y:clamp(y,0,F.rows),at:B.time+RAIN_DELAY,done:false});
+  else if(k==='horn')B.hornT=B.time+BUFF_T;
+  else if(k==='shield')B.shieldT=B.time+BUFF_T;
+}
 function useSkill(k,x,y){
   if(!B||B.over||!B.sk||!B.sk[k])return false;
-  if(k==='arrow'){if(x===undefined){B.aim=B.aim==='arrow'?null:'arrow';setCursor();renderPanel();return false}
-    B.rain.push({side:0,x:clamp(x,0,F.cols),y:clamp(y,0,F.rows),at:B.time+RAIN_DELAY,done:false});B.aim=null}
-  else if(k==='horn'){B.hornT=B.time+BUFF_T;toast('📯 돌격 나팔! 8초 동안 아군이 빨라지고 강해집니다')}
-  else if(k==='shield'){B.shieldT=B.time+BUFF_T;toast('🛡 방패벽! 8초 동안 아군이 받는 피해가 절반')}
+  if(k==='arrow'){if(x===undefined){B.aim=B.aim==='arrow'?null:'arrow';setCursor();renderPanel();return false}B.aim=null}
+  if(SIM.active)SIM.w.postMessage({t:'skill',k,x,y});else skillEffect(k,x,y);
+  if(k==='horn')toast('📯 돌격 나팔! 8초 동안 아군이 빨라지고 강해집니다');
+  else if(k==='shield')toast('🛡 방패벽! 8초 동안 아군이 받는 피해가 절반');
   B.sk[k]--;setCursor();renderPanel();return true;
 }
 // 매 스텝: 떨어질 때가 된 화살비 처리 + 적 지휘관 판단
@@ -1443,6 +1450,7 @@ function startBattle(){
   act2.forEach(o=>mk(o.s,0,o.i+1));F.enemySquads.forEach((s,i)=>mk(s,1,i+1));
   S.step=4;renderPanel();trumpet();
   if(ev)toast(`${ev.icon} ${ev.name}: ${ev.desc}`);
+  simStart();   // 가능하면 계산은 별도 스레드에서
 }
 function inT(u,t){return F.T[idxOf(u.x,u.y)]===t}
 function los(x0,y0,x1,y1,ignore=-1){
@@ -2004,7 +2012,7 @@ function onLogout(){
 async function logout(){
   if(CLOUD.ref){clearTimeout(CLOUD.timer);try{await CLOUD.ref.set({save:JSON.stringify(saveData())})}catch(e){console.warn('로그아웃 전 저장 실패',e)}}   // 마지막 진도까지 서버에 남기고 나감
   try{if(AUTH.fb)await AUTH.fb.A.signOut(AUTH.fb.auth)}catch(e){}}
-if(document.addEventListener)document.addEventListener('visibilitychange',()=>{if(document.hidden&&CLOUD.ref&&CLOUD.dirty){clearTimeout(CLOUD.timer);cloudFlush()}});   // 탭을 떠날 때 바로 저장
+if(document.addEventListener)document.addEventListener('visibilitychange',()=>{if(document.hidden&&CLOUD.ref&&CLOUD.dirty){clearTimeout(CLOUD.timer);cloudFlush()}if(SIM.active)simCtl()});   // 탭을 떠나면: 저장 · (끝까지 빨리가 아니면) 전투 계산 멈춤   // 탭을 떠날 때 바로 저장
 // 공개 프로필 (랭킹·PvP 상대 찾기에 씀)
 function publishProfile(){
   if(!AUTH.user||!AUTH.fb)return;const fb=AUTH.fb,r=rankOf(rankSt());
@@ -2322,7 +2330,7 @@ function panelBattle(){
   return `<h2>④ 전투</h2>${B&&B.ev?evtBox():''}
   <div class="row">속도 ${[1,2,4,8].map(v=>`<button data-act="spd" data-v="${v}" class="${B&&B.speed===v&&!B.skip?'on':''}">${v}x</button>`).join('')}
    <button data-act="pause">${B&&B.paused?'▶ 계속':'⏸ 일시정지'}</button></div>
-  <div class="row"><button data-act="gpu" class="${gpuActive()?'on':''}" title="병사·발사체·효과를 GPU(WebGL)로 그려 큰 전투에서도 부드럽게. 화면이 이상하면 끄세요">⚡ GPU 그리기 ${!GPU.on?'꺼짐':GPU.state==='ready'?'켜짐':GPU.state==='fail'?'실패 — 기본 그리기 중':'준비 중…'}</button></div>
+  <div class="row"><button data-act="gpu" class="${gpuActive()?'on':''}" title="병사·발사체·효과를 GPU(WebGL)로 그려 큰 전투에서도 부드럽게. 화면이 이상하면 끄세요">⚡ GPU 그리기 ${!GPU.on?'꺼짐':GPU.state==='ready'?'켜짐':GPU.state==='fail'?'실패 — 기본 그리기 중':'준비 중…'}</button><button data-act="wk" class="${SIM.active?'on':''}" title="전투 계산을 화면과 다른 스레드에서 해서 화면이 멈추지 않게 (다음 전투부터 적용)">🧵 계산 분리 ${!SIM.on?'꺼짐':SIM.active?'켜짐':SIM.ok===false?'안 됨':'다음 전투부터'}</button></div>
   <div class="row"><button data-act="skip" class="${B&&B.skip?'on':''}" title="남은 전투를 최대한 빠르게 끝까지 진행합니다 (결과는 똑같아요)">⏭ 끝까지 빨리</button></div>
   ${skillBox()}<div id="bstats">${battleStats()}</div>
   <div class="row" style="margin-top:14px"><button class="danger" data-act="surrender">항복</button></div>`;
@@ -2360,6 +2368,7 @@ function act(a,ds,ev){
   if(['sqn','autoform','smartform','quick','quickgo','pload','split','unplaceall'].includes(a))selSet.clear();
   switch(a){
     case 'sk':useSkill(ds.v);return;
+    case 'wk':SIM.on=!SIM.on;try{localStorage.setItem(KEY+'.wk',SIM.on?'1':'0')}catch(e){}renderPanel();return;
     case 'gpu':GPU.on=!GPU.on;try{localStorage.setItem(KEY+'.gpu',GPU.on?'1':'0')}catch(e){}
       if(GPU.on&&GPU.state==='fail'&&!GPU.r)GPU.state='idle';if(GPU.on)gpuLoad();renderPanel();return;
     case 'undo':undoDo(false);return;
@@ -2410,7 +2419,7 @@ function act(a,ds,ev){
     case 'spd':if(B){B.speed=+ds.v;B.skip=false}try{localStorage.setItem(KEY+'.spd',ds.v)}catch(e){}break;   // 고른 속도를 다음 전투에도
     case 'skip':if(B&&!B.over){B.skip=!B.skip;B.paused=false;if(B.skip)skipKick()}break;
     case 'pause':if(B)B.paused=!B.paused;break;
-    case 'surrender':if(B&&!B.over){B.over=true;showResult(false,'surrender')}return;
+    case 'surrender':if(B&&!B.over){B.over=true;simStop();showResult(false,'surrender')}return;
     default:return;
   }
   save();renderPanel();
@@ -2603,13 +2612,96 @@ function setPanel(open){panelOpen=open;$('#app').classList.toggle('collapsed',!o
 $('#panelTog').onclick=()=>setPanel(!panelOpen);
 window.addEventListener('keydown',e=>{if(e.key==='Tab'&&!titleShown()&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)&&$('#dlg').classList.contains('hidden')){e.preventDefault();setPanel(!panelOpen)}});
 
+
+// ================= 전투 계산을 별도 스레드(Web Worker)에서 =================
+// 큰 전투의 계산(초당 60번 × 병사 수천 명)을 화면과 다른 스레드에서 돌려, 계산이 무거워도 화면·버튼이 멈추지 않게.
+// 워커는 이 게임 코드를 그대로 실행하고(화면 관련 부분은 빈 껍데기), 병사 위치·체력 등을 계속 보내 줌. 화면은 받은 대로 그림.
+// 워커를 못 만들거나 오류가 나면 예전처럼 화면 스레드에서 이어서 계산
+const SIM={on:true,w:null,ok:null,active:false,gen:0,ctl:'',last:0,pool:{p:[],f:[]}};
+try{SIM.on=localStorage.getItem(KEY+'.wk')!=='0'}catch(e){}
+const SIM_SHIM="var IN_WORKER=true;var __el=function(){return new Proxy(function(){},{get:function(t,k){if(k==='getContext')return function(){return new Proxy({},{get:function(a,b){return b==='measureText'?function(){return{width:10}}:function(){}},set:function(){return true}})};if(k==='classList')return{add:function(){},remove:function(){},toggle:function(){},contains:function(){return false}};if(k==='style'||k==='dataset')return{};if(k==='clientWidth'||k==='clientHeight')return 0;if(k===Symbol.toPrimitive)return function(){return ''};return __el()},set:function(){return true},apply:function(){return __el()}})};var document={querySelector:function(){return __el()},createElement:function(){return __el()},activeElement:{tagName:'BODY'},head:__el(),body:__el(),hidden:false};var window={addEventListener:function(){},devicePixelRatio:1};var localStorage={getItem:function(){return null},setItem:function(){},removeItem:function(){}};\n";
+function simWorker(){
+  if(SIM.ok===false)return null;if(SIM.w)return SIM.w;
+  if(typeof Worker!=='function'||SIM_SRC.length<1000){SIM.ok=false;return null}   // 워커를 못 쓰는 곳 → 예전 방식
+  try{
+    const url=URL.createObjectURL(new Blob([SIM_SHIM,SIM_SRC,'\n;simWorkerMain();\n'],{type:'text/javascript'}));
+    const w=new Worker(url);SIM.w=w;SIM.ok=true;
+    w.onmessage=e=>{const m=e.data;SIM.last=performance.now();if(m.t==='snap')simApply(m);else if(m.t==='toast'&&SIM.active)toast(m.m)};
+    w.onerror=e=>{if(e&&e.preventDefault)e.preventDefault();console.warn('전투 계산 워커 오류',e&&e.message);simBroken('별도 스레드 계산에 오류가 나서 화면에서 이어서 계산할게요')};
+    return w;
+  }catch(e){SIM.ok=false;console.warn('워커를 만들지 못함',e);return null}
+}
+const simCtlOf=()=>({speed:B.speed,paused:!!B.paused||(!B.skip&&!!document.hidden),skip:!!B.skip});
+function simStart(){
+  SIM.active=false;if(!SIM.on)return;const w=simWorker();if(!w)return;
+  try{SIM.gen++;const c=simCtlOf();SIM.ctl=JSON.stringify(c);
+    const Fs=Object.assign({},F,{flow:new Map(),wideM:null,sat:null});   // 길찾기 캐시는 워커가 다시 만듦 (보내는 양 줄이기)
+    w.postMessage({t:'start',gen:SIM.gen,F:Fs,B,stage:S.stage,ctl:c});SIM.active=true;SIM.last=performance.now()}
+  catch(e){console.warn('워커로 전투를 넘기지 못함',e);SIM.active=false}
+}
+function simCtl(){if(!SIM.active||!B)return;const c=simCtlOf(),s=JSON.stringify(c);if(s!==SIM.ctl){SIM.ctl=s;SIM.w.postMessage({t:'ctl',ctl:c})}}
+function simStop(){if(SIM.w&&SIM.active)SIM.w.postMessage({t:'stop'});SIM.active=false}
+function simBroken(msg){
+  const was=SIM.active;SIM.ok=false;SIM.active=false;try{if(SIM.w)SIM.w.terminate()}catch(e){}SIM.w=null;
+  if(was&&B&&!B.over){B.proj=[];toast('⚠ '+msg);if(B.skip)skipKick()}   // 날아가던 화살·돌만 빼고 그 순간 상태에서 이어감
+}
+const FXK=['ring','death','hit'];
+function simApply(m){
+  if(!B||!SIM.active||m.gen!==SIM.gen)return;
+  const us=B.units,U=m.U,N=Math.min(us.length,U.length/6);
+  for(let i=0;i<N;i++){const u=us[i],o=i*6;u.x=U[o];u.y=U[o+1];u.hp=U[o+2];u.flash=U[o+3];u.face=U[o+4];u.alive=U[o+5]>0}
+  const P=m.PR,np=P.length/5,pp=SIM.pool.p;B.proj.length=0;
+  for(let i=0;i<np;i++){const p=pp[i]||(pp[i]={k:'arrow',x:0,y:0,ang:0,h:0}),o=i*5;p.k=P[o]?'stone':'arrow';p.x=P[o+1];p.y=P[o+2];p.ang=P[o+3];p.h=P[o+4];B.proj.push(p)}
+  const X=m.FX,nf=X.length/10,fp=SIM.pool.f;B.fx.length=0;
+  for(let i=0;i<nf;i++){const f=fp[i]||(fp[i]={}),o=i*10;f.k=FXK[X[o]];f.x=X[o+1];f.y=X[o+2];f.t=X[o+3];f.T=X[o+4];f.r0=X[o+5];f.r1=X[o+6];f.col=m.cols[X[o+7]];f.type=ORDER[X[o+8]];f.side=X[o+9];B.fx.push(f)}
+  B.time=m.time;B.hornT=m.hornT;B.shieldT=m.shieldT;B.rain=m.rain;B.esk=m.esk;B.eskAt=m.eskAt;B.wipeMsg=m.wipe;
+  m.cas.forEach((c,i)=>{const k=F.castles[i];if(!k)return;k.hp=c[0];k.flash=c[2];
+    if(k.alive&&!c[1]){k.alive=false;for(const j of k.cells){F.T[j]=T_RUBBLE;F.cid[j]=-1}F.flow.clear();F.wideM=null;F.sat=null;F.dirty=true}});   // 무너진 성 → 지형도 똑같이
+  m.sq.forEach((q,i)=>{const b=B.squads[i];if(!q||!b)return;b.cur=q.cur;b.flags=q.flags;b.dmg=q.dmg;b.kills=q.kills;b.after=q.after});
+  if(m.over&&!B.over){B.over=true;B.res=m.res;SIM.active=false;setTimeout(()=>showResult(m.res.win,m.res.why),900)}
+}
+// ---- 여기부터는 워커 안에서만 실행 ----
+function simWorkerMain(){
+  toast=m=>self.postMessage({t:'toast',m:String(m)});
+  showResult=()=>{};
+  let ctl={speed:1,paused:false,skip:false},acc=0,last=0,lastPost=0,gen=0;
+  const COLS=[],COLI=new Map(),KI={ring:0,death:1,hit:2};
+  const colIdx=c=>{if(c===undefined)return -1;let i=COLI.get(c);if(i===undefined){i=COLS.length;COLS.push(c);COLI.set(c,i)}return i};
+  const post=()=>{
+    const us=B.units,N=us.length,U=new Float32Array(N*6);
+    for(let i=0;i<N;i++){const u=us[i],o=i*6;U[o]=u.x;U[o+1]=u.y;U[o+2]=u.hp;U[o+3]=u.flash;U[o+4]=u.face;U[o+5]=u.alive?1:0}
+    const P=B.proj,PR=new Float32Array(P.length*5);
+    for(let i=0;i<P.length;i++){const p=P[i],o=i*5;PR[o]=p.k==='arrow'?0:1;PR[o+1]=p.x;PR[o+2]=p.y;PR[o+3]=p.ang||0;PR[o+4]=p.h||0}
+    const X=B.fx,FXA=new Float32Array(X.length*10);
+    for(let i=0;i<X.length;i++){const f=X[i],o=i*10,k=KI[f.k];FXA[o]=k===undefined?2:k;FXA[o+1]=f.x;FXA[o+2]=f.y;FXA[o+3]=f.t;FXA[o+4]=f.T;FXA[o+5]=f.r0||0;FXA[o+6]=f.r1||0;FXA[o+7]=colIdx(f.col);FXA[o+8]=f.type?ORDER.indexOf(f.type):0;FXA[o+9]=f.side||0}
+    const cas=F.castles.map(k=>[k.hp,k.alive?1:0,k.flash||0]);
+    const sq=B.squads.map(q=>q.side?null:{cur:q.cur,flags:q.flags,dmg:q.dmg||0,kills:q.kills||0,after:q.after});
+    self.postMessage({t:'snap',gen,time:B.time,over:B.over,res:B.res||null,hornT:B.hornT,shieldT:B.shieldT,rain:B.rain,esk:B.esk,eskAt:B.eskAt,wipe:!!B.wipeMsg,
+      U,PR,FX:FXA,cols:COLS,cas,sq},[U.buffer,PR.buffer,FXA.buffer]);
+  };
+  const loop=g=>{
+    if(g!==gen||!B||B.over)return;
+    const now=performance.now(),dt=Math.min(0.25,(now-last)/1000),h=1/30;last=now;
+    if(!ctl.paused){
+      if(ctl.skip){while(!B.over&&performance.now()-now<40)stepSim(h);acc=0}   // ⏭ 끝까지 빨리
+      else{acc+=dt*ctl.speed*TIME_SCALE;while(acc>=h&&!B.over){stepSim(h);acc-=h;if(performance.now()-now>40){if(acc>h)acc=h;break}}}
+    }
+    if(B.over||performance.now()-lastPost>=(ctl.paused?100:15)){lastPost=performance.now();post()}
+    if(!B.over)setTimeout(()=>loop(g),ctl.paused?30:ctl.skip?0:4);
+  };
+  self.onmessage=e=>{const m=e.data;
+    if(m.t==='start'){gen=m.gen;F=m.F;B=m.B;PV=null;S={stage:m.stage,step:4};ctl=m.ctl;acc=0;last=performance.now();lastPost=0;loop(gen)}
+    else if(m.t==='ctl')ctl=m.ctl;
+    else if(m.t==='skill'){if(B&&!B.over)skillEffect(m.k,m.x,m.y)}
+    else if(m.t==='stop')gen=-1};
+}
 // ================= 루프 =================
 let last=performance.now(),acc=0;
 // ⏭ 끝까지 빨리: 화면 갱신(requestAnimationFrame)과 따로 30ms씩 돌림 — 다른 탭·창을 보고 있어도 끝까지 진행
 // (MessageChannel은 백그라운드 탭에서도 타이머처럼 1초 단위로 느려지지 않음)
 let skipCh=null;   // 처음 쓸 때 만듦 (테스트용 Node에서 프로세스가 안 끝나는 일 방지)
 function skipPump(){
-  if(!(S.step===4&&B&&B.skip&&!B.over&&!B.paused))return;
+  if(!(S.step===4&&B&&B.skip&&!B.over&&!B.paused)||SIM.active)return;
   const t0=performance.now();while(!B.over&&performance.now()-t0<30)stepSim(1/30);
   if(!B.over)skipKick();
 }
@@ -2619,8 +2711,9 @@ function skipKick(){
 }
 function frame(now){
   const dt=Math.min(0.1,(now-last)/1000);last=now;
+  if(SIM.active&&B){simCtl();if(performance.now()-SIM.last>8000&&!document.hidden)simBroken('별도 스레드 계산이 응답하지 않아 화면에서 이어서 계산할게요')}
   if(S.step===4&&B&&!B.over&&!B.paused){const h=1/30;
-    if(B.skip)acc=0;   // ⏭ 끝까지 빨리는 skipPump가 따로 돌림 (화면은 계속 그림)
+    if(SIM.active||B.skip)acc=0;   // 워커가 계산 중이면 화면은 그리기만   // ⏭ 끝까지 빨리는 skipPump가 따로 돌림 (화면은 계속 그림)
     else{acc+=dt*B.speed*TIME_SCALE;let n=0;const t0=performance.now();
       // 아주 큰 전투에서 계산이 밀리면 한 프레임에 계산하는 시간을 12ms까지로 묶음:
       // 예전에는 밀린 만큼 한꺼번에 계산하느라 프레임이 수백 ms씩 멈췄음 → 화면은 부드럽게, 진행만 그만큼 느려짐
@@ -2629,7 +2722,7 @@ function frame(now){
   requestAnimationFrame(frame);   // 먼저 다음 프레임을 예약해 두어, 그리기 오류가 나도 화면이 멈추지 않게
   draw();
 }
-setInterval(()=>{if(S.step===4&&B){const el=$('#bstats');if(el)el.innerHTML=battleStats()}},250);
+if(typeof IN_WORKER==='undefined')setInterval(()=>{if(S.step===4&&B){const el=$('#bstats');if(el)el.innerHTML=battleStats()}},250);
 // ================= 첫 화면 =================
 const SITE_URL='https://euanchung.github.io/shape-war/';
 const IN_ARTIFACT=!!(window.claude&&typeof window.claude.use==='function');
@@ -2756,10 +2849,13 @@ function openGuide(p){
     <div class="row" style="justify-content:center"><button data-r="prev" ${p?'':'disabled'}>← 이전</button><button data-r="close">닫기</button><button class="primary" data-r="${last?'close':'next'}">${last?'시작하기!':'다음 →'}</button></div>`,
     r=>{if(r==='next'||r==='prev'){setTimeout(()=>openGuide(p+(r==='next'?1:-1)),0);return false}},'wide');
 }
+if(typeof IN_WORKER==='undefined'){   // 전투 계산 워커 안에서는 화면을 준비하지 않음
 load();ensureStage();setPanel(panelOpen);updateSndBtn();updateSaveLbl();renderPanel();requestAnimationFrame(frame);showTitle('start');authInit();
 setTimeout(gpuLoad,800);   // GPU 그리기 준비 (첫 화면을 먼저 띄운 뒤)
+setTimeout(()=>{if(SIM.on)simWorker()},1500);   // 전투 계산 워커도 미리 만들어 둠
+}
 // 공유 페이지(Claude 아티팩트)에서만: 계정 저장 · 파일 내려받기 기능 켜기
-if(window.claude&&typeof window.claude.use==='function'){
+if(typeof IN_WORKER==='undefined'&&window.claude&&typeof window.claude.use==='function'){
   window.claude.use('downloads').then(d=>{DL=d||null}).catch(()=>{});
   cloudInit();
 }
