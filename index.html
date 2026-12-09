@@ -1440,7 +1440,7 @@ function startBattle(){
   const mk=(sq,side,label)=>{
     const fm=formation(sq.comp,sq.cols,side?-1:1);
     const bs={side,label,flags:sq.flags.map(f=>({x:f.x,y:f.y})),cur:null,after:sq.after||'charge',priority:sq.priority||'none',units:[],stuck:0,best:1e9,march:1,src:sq,
-      packR:0,inR:0,rally:null,dmg:0,kills:0};   // 나중에 채우는 값도 미리 만들어 둠 (분대 객체 모양을 같게 → 빠름)
+      packR:0,inR:0,rally:null,dmg:0,kills:0,sn:0,sms:Infinity,scx:0,scy:0,sa:0};   // 나중에 채우는 값도 미리 만들어 둠 (분대 객체 모양을 같게 → 빠름)
     for(const u of fm.units){const d=TD[side][u.type];
       const unit={id:B.uid++,side,type:u.type,d,x:sq.x+u.dx,y:sq.y+u.dy,r:d.size*0.47,hp:d.hp,sq:bs,offx:u.dx-fm.w/2,offy:u.dy-fm.h/2,
         cd:Math.random()*d.cd,rt:Math.random()*0.3,target:null,gt:null,moved:0,flash:0,face:side?-1:1,alive:true,wpT:0,wpG:-1,direct:true};
@@ -1484,11 +1484,12 @@ function lineClear(u,gx,gy){
   const {cols,T}=F,cm=cols-1,rm=F.rows-1,m=isWide(u)?wideMap():null,sat=satOf(m?2:cl?1:0);
   // 0.4칸 간격으로 짚어 가며 검사하되, 16개씩 묶어서 그 구간을 감싸는 직사각형에 막힌 칸이 하나도 없으면 통째로 건너뜀
   // (짚는 점은 i에 따라 한 방향으로만 움직여 구간 양 끝이 만드는 직사각형 안에 다 들어가므로 결과는 같음)
-  const cx=v=>{v=Math.floor(v);return v<0?0:v>cm?cm:v},cy=v=>{v=Math.floor(v);return v<0?0:v>rm?rm:v};
   let prev=c0;
   for(let i0=1;i0<=n;i0+=16){const i1=i0+15<n?i0+15:n;
     const ax=u.x+dx*i0/n,ay=u.y+dy*i0/n,bx=u.x+dx*i1/n,by=u.y+dy*i1/n;
-    if(!satAny(sat,cx(ax<bx?ax:bx),cy(ay<by?ay:by),cx(ax<bx?bx:ax),cy(ay<by?by:ay))){prev=-1;continue}
+    let qx0=Math.floor(ax<bx?ax:bx),qy0=Math.floor(ay<by?ay:by),qx1=Math.floor(ax<bx?bx:ax),qy1=Math.floor(ay<by?by:ay);
+    qx0=qx0<0?0:qx0>cm?cm:qx0;qy0=qy0<0?0:qy0>rm?rm:qy0;qx1=qx1<0?0:qx1>cm?cm:qx1;qy1=qy1<0?0:qy1>rm?rm:qy1;
+    if(!satAny(sat,qx0,qy0,qx1,qy1)){prev=-1;continue}
     for(let i=i0;i<=i1;i++){let fx=Math.floor(u.x+dx*i/n),fy=Math.floor(u.y+dy*i/n);fx=fx<0?0:fx>cm?cm:fx;fy=fy<0?0:fy>rm?rm:fy;
       const ci=fx+fy*cols;if(ci===prev||ci===c0)continue;prev=ci;   // 같은 칸을 연달아 짚으면 한 번만 봄
       if(m){if(!m[ci])return false}
@@ -1570,25 +1571,32 @@ function castleTarget(u,kind){
 // 표적을 고를 때 상대 군대 전원을 훑으면 큰 전투(양쪽 1500명+)에서 느려지므로, 주변 칸에 있는 유닛만 봄.
 // 격자는 스텝 시작 위치 기준이라 반경에 여유(+1칸)를 두고, 정확한 거리 검사는 호출한 쪽에서 함.
 const GB=4,GBUF=[],GCELLS=[];
-function buildGrid(){
-  const W=Math.ceil(F.cols/GB)+1,H=Math.ceil(F.rows/GB)+1,g=[new Array(W*H),new Array(W*H)];
-  for(const e of B.units){if(!e.alive)continue;
+function buildGrid(){   // 칸 배열은 전투 내내 다시 씀 (매 스텝 수천 개를 새로 만들면 메모리 정리로 느려짐). 양쪽 생존 수도 여기서 같이 셈
+  const W=Math.ceil(F.cols/GB)+1,H=Math.ceil(F.rows/GB)+1,N=W*H;let g=B.grid,sp=B.gSpan;
+  if(!g||B.gW!==W||B.gH!==H){g=[new Array(N),new Array(N)];sp=[0,1].map(()=>({mn:new Int32Array(H),mx:new Int32Array(H),y0:0,y1:0,x0:0,x1:0}))}
+  else for(let s=0;s<2;s++){const a=g[s],o=sp[s];for(let gy=o.y0;gy<=o.y1;gy++)for(let gx=o.mn[gy];gx<=o.mx[gy];gx++){const c=a[gy*W+gx];if(c!==undefined)c.length=0}}   // 지난 스텝에 병사가 있던 범위만 비움
+  for(const o of sp){o.mn.fill(W);o.mx.fill(-1);o.y0=H;o.y1=-1;o.x0=W;o.x1=-1}   // 가장 가까운 적 찾기에서 빈 곳을 건너뛰려고
+  const al=[0,0];
+  for(const q of B.squads){q.sn=0;q.sms=Infinity;q.scx=0;q.scy=0;q.sa=0}
+  for(const e of B.units){if(!e.alive)continue;al[e.side]++;
+    const q=e.sq,ed=e.d;q.sn++;if(e.type!=='ninja'&&ed.speed<q.sms)q.sms=ed.speed;q.scx+=e.x;q.scy+=e.y;q.sa+=ed.size*ed.size;
     const gx=Math.max(0,Math.min(W-1,Math.floor(e.x/GB))),gy=Math.max(0,Math.min(H-1,Math.floor(e.y/GB))),k=gy*W+gx,c=g[e.side];
-    (c[k]||(c[k]=[])).push(e)}
-  B.grid=g;B.gW=W;B.gH=H;
+    (c[k]||(c[k]=[])).push(e);
+    const o=sp[e.side];if(gx<o.mn[gy])o.mn[gy]=gx;if(gx>o.mx[gy])o.mx[gy]=gx;if(gy<o.y0)o.y0=gy;if(gy>o.y1)o.y1=gy;if(gx<o.x0)o.x0=gx;if(gx>o.x1)o.x1=gx}
+  B.grid=g;B.gSpan=sp;B.gW=W;B.gH=H;B.alive=al;
 }
 function gridNear(side,x,y,R){   // 결과는 공용 버퍼(GBUF) — 다음 호출 전에 다 쓸 것
   GBUF.length=0;if(!B.grid){for(const e of B.side[side])GBUF.push(e);return GBUF}
-  const W=B.gW,H=B.gH,g=B.grid[side];
-  const x0=Math.max(0,Math.floor((x-R)/GB)),x1=Math.min(W-1,Math.floor((x+R)/GB)),y0=Math.max(0,Math.floor((y-R)/GB)),y1=Math.min(H-1,Math.floor((y+R)/GB));
-  for(let gy=y0;gy<=y1;gy++)for(let gx=x0;gx<=x1;gx++){const c=g[gy*W+gx];if(c)for(let i=0;i<c.length;i++)GBUF.push(c[i])}
+  const W=B.gW,H=B.gH,g=B.grid[side],sp=B.gSpan[side];
+  const x0=Math.max(0,Math.floor((x-R)/GB)),x1=Math.min(W-1,Math.floor((x+R)/GB)),y0=Math.max(sp.y0,Math.floor((y-R)/GB)),y1=Math.min(sp.y1,Math.floor((y+R)/GB));
+  for(let gy=y0;gy<=y1;gy++){const xa=Math.max(x0,sp.mn[gy]),xb=Math.min(x1,sp.mx[gy]);for(let gx=xa;gx<=xb;gx++){const c=g[gy*W+gx];if(c)for(let i=0;i<c.length;i++)GBUF.push(c[i])}}
   return GBUF;
 }
 function gridCells(side,x,y,R){   // 반경 R을 덮는 칸들의 목록(칸마다 유닛 배열) — 유닛을 하나하나 복사하지 않아 더 빠름
   GCELLS.length=0;if(!B.grid){GCELLS.push(B.side[side]);return GCELLS}
-  const W=B.gW,H=B.gH,g=B.grid[side];
-  const x0=Math.max(0,Math.floor((x-R)/GB)),x1=Math.min(W-1,Math.floor((x+R)/GB)),y0=Math.max(0,Math.floor((y-R)/GB)),y1=Math.min(H-1,Math.floor((y+R)/GB));
-  for(let gy=y0;gy<=y1;gy++)for(let gx=x0;gx<=x1;gx++){const c=g[gy*W+gx];if(c)GCELLS.push(c)}
+  const W=B.gW,H=B.gH,g=B.grid[side],sp=B.gSpan[side];
+  const x0=Math.max(0,Math.floor((x-R)/GB)),x1=Math.min(W-1,Math.floor((x+R)/GB)),y0=Math.max(sp.y0,Math.floor((y-R)/GB)),y1=Math.min(sp.y1,Math.floor((y+R)/GB));
+  for(let gy=y0;gy<=y1;gy++){const xa=Math.max(x0,sp.mn[gy]),xb=Math.min(x1,sp.mx[gy]);for(let gx=xa;gx<=xb;gx++){const c=g[gy*W+gx];if(c!==undefined&&c.length)GCELLS.push(c)}}
   return GCELLS;
 }
 function pickTarget(u,exclude){
@@ -1614,7 +1622,38 @@ function validTarget(u,t){
   if(u.d.ranged&&inT(u,T_FOREST))return false;
   return canHit(u,t);
 }
+// 가장 가까운 적. 내 칸에서 고리 모양으로 한 칸씩 넓혀 가다가, 다음 고리의 적이 지금 찾은 적보다 확실히 멀면 멈춤.
+// 예전 방식(반경 8·16·32…의 사각형을 통째로 훑기)과 고르는 병사가 완전히 같음: 거리가 같은 적이 여럿이면
+// 예전 방식이 먼저 만났을 병사(격자 칸 순서 → 병사 순번, 아주 멀면 병사 순번)를 고름
+const NE_T=[],NE_K=[];
 function nearestEnemy(u){
+  if(!B.grid)return nearestEnemyScan(u);
+  const W=B.gW,H=B.gH,g=B.grid[1-u.side],sp=B.gSpan[1-u.side],mn=sp.mn,mx=sp.mx,ux=u.x,uy=u.y;
+  if(sp.y1<0)return null;   // 이번 스텝 시작 때 살아 있던 적이 없음
+  let cx=Math.floor(ux/GB),cy=Math.floor(uy/GB);cx=cx<0?0:cx>W-1?W-1:cx;cy=cy<0?0:cy>H-1?H-1:cy;
+  const maxK=Math.max(cx,W-1-cx,cy,H-1-cy);let bd=1e9,n=0;
+  // 적이 있는 칸들을 감싸는 사각형에 처음 닿는 고리부터 시작, 고리마다 적이 있는 줄·칸 범위만 봄
+  const k0=Math.max(0,sp.x0-cx,cx-sp.x1,sp.y0-cy,cy-sp.y1);
+  for(let k=k0;k<=maxK;k++){
+    if(n){const lb=(k-1)*GB-1.5;if(lb>0&&lb*lb>bd)break}   // 이 고리의 적은 (이번 스텝에 조금 움직인 것까지 쳐도) 모두 더 멂
+    const y0=cy-k,y1=cy+k,x0=cx-k,x1=cx+k,ya=y0>sp.y0?y0:sp.y0,yb=y1<sp.y1?y1:sp.y1;
+    for(let gy=ya;gy<=yb;gy++){const a=mn[gy],b=mx[gy];if(b<0)continue;
+      if(gy===y0||gy===y1){const xa=x0>a?x0:a,xb=x1<b?x1:b;
+        for(let gx=xa;gx<=xb;gx++){const kk=gy*W+gx,c=g[kk];if(c===undefined)continue;
+          for(let i=0;i<c.length;i++){const e=c[i];if(!e.alive)continue;const d=(e.x-ux)**2+(e.y-uy)**2;
+            if(d<bd){bd=d;n=0;NE_T[n]=e;NE_K[n++]=kk}else if(d===bd){NE_T[n]=e;NE_K[n++]=kk}}}}
+      else for(let side=0;side<2;side++){const gx=side?x1:x0;if(gx<a||gx>b)continue;const kk=gy*W+gx,c=g[kk];if(c===undefined)continue;
+          for(let i=0;i<c.length;i++){const e=c[i];if(!e.alive)continue;const d=(e.x-ux)**2+(e.y-uy)**2;
+            if(d<bd){bd=d;n=0;NE_T[n]=e;NE_K[n++]=kk}else if(d===bd){NE_T[n]=e;NE_K[n++]=kk}}}}
+  }
+  if(!n)return null;
+  const far=Math.max(F.cols,F.rows);let grid=false;
+  for(let R=8;R<far;R*=2)if(Math.sqrt(bd)<=R-1){grid=true;break}   // 예전 방식이 격자로 찾았을지, 전원을 훑었을지
+  let b=NE_T[0],bk=NE_K[0];
+  for(let i=1;i<n;i++){const e=NE_T[i],kk=NE_K[i];if(grid?(kk<bk||(kk===bk&&e.id<b.id)):e.id<b.id){b=e;bk=kk}}
+  return b;
+}
+function nearestEnemyScan(u){   // 예전 방식 (격자가 아직 없을 때)
   const far=Math.max(F.cols,F.rows);
   for(let R=8;;R*=2){const all=!B.grid||R>=far;let b=null,bd=1e9;   // 가까운 칸부터 넓혀 가며 찾음
     const cells=all?[B.side[1-u.side]]:gridCells(1-u.side,u.x,u.y,R);
@@ -1679,7 +1718,7 @@ function think(u,dt){
   const ek=F.crowns[1-u.side];
   if(!B.alive[1-u.side]){if(ek.alive)goCrown(u,ek,dt);return}   // 상대 군대 전멸 → 깃발·대기 무시하고 왕관으로
   // 깃발로 이동: 분대 전원이 깃발 지점으로 모여서 뭉침
-  if(sq.cur){if(Math.hypot(u.x-sq.cur.x,u.y-sq.cur.y)>sq.inR)moveTo(u,sq.cur.x,sq.cur.y,u.type==='ninja'?u.d.speed:sq.march,dt);return}
+  if(sq.cur){const fx=u.x-sq.cur.x,fy=u.y-sq.cur.y;if(fx*fx+fy*fy>sq.inR*sq.inR)moveTo(u,sq.cur.x,sq.cur.y,u.type==='ninja'?u.d.speed:sq.march,dt);return}
   if(sq.after==='charge'&&!sq.flags.length){if(sq.priority==='crown'&&ek.alive){goCrown(u,ek,dt);return}if(u.gt&&!u.gt.alive)u.gt=nearestEnemy(u);if(u.gt)moveTo(u,u.gt.x,u.gt.y,u.d.speed,dt);return}
   // 대기: 마지막 깃발 주변에서 흩어졌으면 다시 깃발로 모임
   if(sq.rally&&Math.hypot(u.x-sq.rally.x,u.y-sq.rally.y)>sq.packR)moveTo(u,sq.rally.x,sq.rally.y,u.d.speed,dt);
@@ -1694,8 +1733,7 @@ function updSquads(dt){
   let cg=null;   // counterGo는 편마다 한 번만 계산 (분대마다 양쪽 군대를 다 세면 느림)
   for(const s of B.squads){
     // 살아 있는 병사 수·가장 느린 속도·중심·넓이를 한 번에 (배열을 새로 만들지 않음)
-    let n=0,ms=Infinity,cx=0,cy=0,area=0;
-    for(const u of s.units){if(!u.alive)continue;n++;if(u.type!=='ninja')ms=Math.min(ms,u.d.speed);cx+=u.x;cy+=u.y;area+=u.d.size*u.d.size}
+    let n=s.sn,ms=s.sms,cx=s.scx,cy=s.scy,area=s.sa;   // buildGrid에서 미리 셈
     if(!n)continue;
     if(s.side===1&&s.after==='hold'&&B.time>25)s.after='charge';
     if(s.after==='hold'&&wiped[1-s.side])s.after='charge';   // 지킬 상대가 (거의) 없으면 대기하던 분대도 마무리 돌격
@@ -1707,7 +1745,8 @@ function updSquads(dt){
     s.packR=Math.sqrt(area/Math.PI)*1.2+0.9;s.inR=Math.max(0.4,s.packR*0.45);
     if(s.cur){
       // 깃발에서 packR 밖에 있는 병사들(표적이 없는)의 초과 거리 합 → 0이면 전원 도착
-      let ex=0,nf=0;for(const u of s.units)if(u.alive&&!u.target){nf++;ex+=Math.max(0,Math.hypot(u.x-s.cur.x,u.y-s.cur.y)-s.packR)}
+      let ex=0,nf=0;const fx=s.cur.x,fy=s.cur.y,p2=s.packR*s.packR;
+      for(const u of s.units)if(u.alive&&!u.target){nf++;const dx=u.x-fx,dy=u.y-fy;if(dx*dx+dy*dy>p2)ex+=Math.max(0,Math.hypot(dx,dy)-s.packR)}   // 원 안은 0이라 거리 계산 생략
       if(nf){
         if(ex<0.01){s.rally=s.cur;s.cur=null}
         else if(ex<s.best-0.3){s.best=ex;s.stuck=0}
@@ -1721,28 +1760,29 @@ function updSquads(dt){
 const SEP={};
 function separate(){
   const us=B.units,n=us.length,W=(F.cols>>1)+4,Hh=(F.rows>>1)+4,NB=W*Hh;
-  if(!SEP.X||SEP.X.length<n){SEP.X=new Float64Array(n);SEP.Y=new Float64Array(n);SEP.R=new Float64Array(n);SEP.K=new Int32Array(n);SEP.ord=new Int32Array(n)}
+  if(!SEP.X||SEP.X.length<n){SEP.X=new Float64Array(n);SEP.Y=new Float64Array(n);SEP.R=new Float64Array(n);SEP.K=new Int32Array(n);SEP.ord=new Int32Array(n);
+    SEP.PX=new Float64Array(n);SEP.PY=new Float64Array(n);SEP.PR=new Float64Array(n);SEP.slot=new Int32Array(n)}
   if(!SEP.st||SEP.st.length<NB+1){SEP.st=new Int32Array(NB+1);SEP.at=new Int32Array(NB)}
-  const X=SEP.X,Y=SEP.Y,R=SEP.R,K=SEP.K,ord=SEP.ord,st=SEP.st,at=SEP.at;   // at: 버킷별 '다음에 볼 자리' (i가 커지므로 앞으로만 감)
+  const X=SEP.X,Y=SEP.Y,R=SEP.R,K=SEP.K,ord=SEP.ord,st=SEP.st,at=SEP.at,PX=SEP.PX,PY=SEP.PY,PR=SEP.PR,slot=SEP.slot;   // P*: 버킷 순서로 놓은 위치·반지름   // at: 버킷별 '다음에 볼 자리' (i가 커지므로 앞으로만 감)
   st.fill(0,0,NB+1);
   for(let i=0;i<n;i++){const u=us[i];if(!u.alive){K[i]=-1;continue}
     const x=u.x,y=u.y;X[i]=x;Y[i]=y;R[i]=u.r;
     let bx=((x/2)|0)+1,by=((y/2)|0)+1;if(bx<0)bx=0;if(bx>W-1)bx=W-1;if(by<0)by=0;if(by>Hh-1)by=Hh-1;
     const k=bx+by*W;K[i]=k;st[k+1]++}
   for(let k=0;k<NB;k++){st[k+1]+=st[k];at[k]=st[k]}
-  for(let i=0;i<n;i++){const k=K[i];if(k>=0)ord[at[k]++]=i}
+  for(let i=0;i<n;i++){const k=K[i];if(k>=0){const q=at[k]++;ord[q]=i;slot[i]=q;PX[q]=X[i];PY[q]=Y[i];PR[q]=R[i]}}
   for(let k=0;k<NB;k++)at[k]=st[k];
-  for(let i=0;i<n;i++){if(K[i]<0)continue;
-    let bx=((X[i]/2)|0)+1,by=((Y[i]/2)|0)+1;if(bx<0)bx=0;if(bx>W-1)bx=W-1;if(by<0)by=0;if(by>Hh-1)by=Hh-1;
-    const ru=R[i],mu=ru*ru;
+  for(let i=0;i<n;i++){if(K[i]<0)continue;const si=slot[i];
+    let bx=((PX[si]/2)|0)+1,by=((PY[si]/2)|0)+1;if(bx<0)bx=0;if(bx>W-1)bx=W-1;if(by<0)by=0;if(by>Hh-1)by=Hh-1;
+    const ru=PR[si],mu=ru*ru;
     for(let dy=-1;dy<=1;dy++){const yy=by+dy;if(yy<0||yy>=Hh)continue;for(let dx=-1;dx<=1;dx++){const xx=bx+dx;if(xx<0||xx>=W)continue;const b=xx+yy*W,e=st[b+1];
       let p=at[b];while(p<e&&ord[p]<=i)p++;at[b]=p;   // 이 버킷에서 i보다 앞 순번은 이미 짝지어 봤음
-      for(;p<e;p++){const j=ord[p];let ddx=X[j]-X[i],ddy=Y[j]-Y[i];const ro=R[j],rr=ru+ro,d2=ddx*ddx+ddy*ddy;if(d2>=rr*rr)continue;
+      for(;p<e;p++){let ddx=PX[p]-PX[si],ddy=PY[p]-PY[si];const ro=PR[p],rr=ru+ro,d2=ddx*ddx+ddy*ddy;if(d2>=rr*rr)continue;
         let d=Math.sqrt(d2);if(d<1e-4){ddx=Math.random()-.5;ddy=Math.random()-.5;d=Math.hypot(ddx,ddy)}
         const ov=rr-d,mo=ro*ro,wu=mo/(mu+mo),wo=mu/(mu+mo),nx=ddx/d,ny=ddy/d;
-        X[i]-=nx*ov*wu;Y[i]-=ny*ov*wu;X[j]+=nx*ov*wo;Y[j]+=ny*ov*wo}}}}
+        PX[si]-=nx*ov*wu;PY[si]-=ny*ov*wu;PX[p]+=nx*ov*wo;PY[p]+=ny*ov*wo}}}}
   // 위치를 되돌려 쓰면서 지형 밀어내기도 같이 (병사 하나의 위치·지형만 보므로 따로 돌던 때와 결과가 같음)
-  for(let i=0;i<n;i++)if(K[i]>=0){const u=us[i];u.x=X[i];u.y=Y[i];terrainPush(u)}
+  for(let i=0;i<n;i++)if(K[i]>=0){const u=us[i],si=slot[i];u.x=PX[si];u.y=PY[si];terrainPush(u)}
 }
 function terrainPush(u){
   const r=u.r,{cols,rows,T}=F,cl=!!u.d.climb;
@@ -1759,8 +1799,8 @@ function terrainPush(u){
   u.x=clamp(u.x,r,cols-r);u.y=clamp(u.y,r,rows-r);
 }
 function stepSim(dt){
-  B.time+=dt;B.alive=[0,0];for(const u of B.units)if(u.alive)B.alive[u.side]++;
-  buildGrid();updSquads(dt);
+  B.time+=dt;
+  buildGrid();updSquads(dt);   // buildGrid가 이번 스텝 시작 때의 양쪽 생존 수(B.alive)도 셈
   for(const u of B.units)if(u.alive)think(u,dt);
   separate();   // 겹침 풀기 + 지형 밀어내기
   for(const p of B.proj){
@@ -2330,10 +2370,18 @@ function panelBattle(){
   return `<h2>④ 전투</h2>${B&&B.ev?evtBox():''}
   <div class="row">속도 ${[1,2,4,8].map(v=>`<button data-act="spd" data-v="${v}" class="${B&&B.speed===v&&!B.skip?'on':''}">${v}x</button>`).join('')}
    <button data-act="pause">${B&&B.paused?'▶ 계속':'⏸ 일시정지'}</button></div>
+  <div id="spdReal" class="muted" style="margin:-2px 0 6px;min-height:1.2em">${spdReal()}</div>
   <div class="row"><button data-act="gpu" class="${gpuActive()?'on':''}" title="병사·발사체·효과를 GPU(WebGL)로 그려 큰 전투에서도 부드럽게. 화면이 이상하면 끄세요">⚡ GPU 그리기 ${!GPU.on?'꺼짐':GPU.state==='ready'?'켜짐':GPU.state==='fail'?'실패 — 기본 그리기 중':'준비 중…'}</button><button data-act="wk" class="${SIM.active?'on':''}" title="전투 계산을 화면과 다른 스레드에서 해서 화면이 멈추지 않게 (다음 전투부터 적용)">🧵 계산 분리 ${!SIM.on?'꺼짐':SIM.active?'켜짐':SIM.ok===false?'안 됨':'다음 전투부터'}</button></div>
   <div class="row"><button data-act="skip" class="${B&&B.skip?'on':''}" title="남은 전투를 최대한 빠르게 끝까지 진행합니다 (결과는 똑같아요)">⏭ 끝까지 빨리</button></div>
   ${skillBox()}<div id="bstats">${battleStats()}</div>
   <div class="row" style="margin-top:14px"><button class="danger" data-act="surrender">항복</button></div>`;
+}
+// 고른 속도를 계산이 따라가지 못하면(병사가 아주 많을 때) 실제 속도를 보여 줌
+function spdReal(){
+  if(!B||B.over||B.paused||B.skip||!(B.rate>0))return '';
+  const r=B.rate,txt=r>=10?r.toFixed(0):r.toFixed(1);
+  if(r>=B.speed*0.85)return B.speed>1?`<span title="고른 속도대로 진행 중">실제 ×${txt}</span>`:'';
+  return `<span style="color:#e0a030" title="병사가 많아 이 기기에서는 계산이 고른 속도를 따라가지 못해요. 화면은 멈추지 않고 전투만 그만큼 천천히 진행돼요">⚠ 실제 ×${txt} — 병사가 많아 이 기기에서는 이 속도가 최대예요</span>`;
 }
 function battleStats(){
   if(!B)return'';const c=[zero(),zero()];for(const u of B.units)if(u.alive)c[u.side][u.type]++;
@@ -2641,15 +2689,25 @@ function simStart(){
 }
 function simCtl(){if(!SIM.active||!B)return;const c=simCtlOf(),s=JSON.stringify(c);if(s!==SIM.ctl){SIM.ctl=s;SIM.w.postMessage({t:'ctl',ctl:c})}}
 function simStop(){if(SIM.w&&SIM.active)SIM.w.postMessage({t:'stop'});SIM.active=false}
+function simLerp(now){   // 받은 두 결과 사이를 부드럽게 (병사 위치만)
+  const ip=SIM.ip;if(!ip||!B||ip.gen!==SIM.gen||ip.a>=1)return;
+  const a=Math.min(1,(now-ip.t0)/ip.iv),us=B.units,px=ip.px,py=ip.py,tx=ip.tx,ty=ip.ty;ip.a=a;
+  for(let i=0;i<ip.n;i++){const u=us[i];u.x=px[i]+(tx[i]-px[i])*a;u.y=py[i]+(ty[i]-py[i])*a}
+}
 function simBroken(msg){
   const was=SIM.active;SIM.ok=false;SIM.active=false;try{if(SIM.w)SIM.w.terminate()}catch(e){}SIM.w=null;
+  if(SIM.ip&&B&&SIM.ip.gen===SIM.gen){SIM.ip.t0=-1e9;simLerp(0)}   // 마지막으로 받은 실제 위치에서 이어서 계산
   if(was&&B&&!B.over){B.proj=[];toast('⚠ '+msg);if(B.skip)skipKick()}   // 날아가던 화살·돌만 빼고 그 순간 상태에서 이어감
 }
 const FXK=['ring','death','hit'];
 function simApply(m){
   if(!B||!SIM.active||m.gen!==SIM.gen)return;
-  const us=B.units,U=m.U,N=Math.min(us.length,U.length/6);
-  for(let i=0;i<N;i++){const u=us[i],o=i*6;u.x=U[o];u.y=U[o+1];u.hp=U[o+2];u.flash=U[o+3];u.face=U[o+4];u.alive=U[o+5]>0}
+  const us=B.units,U=m.U,N=Math.min(us.length,U.length/6),now=performance.now();
+  let ip=SIM.ip;if(!ip||ip.gen!==SIM.gen||ip.px.length<N){ip=SIM.ip={gen:SIM.gen,px:new Float32Array(N),py:new Float32Array(N),tx:new Float32Array(N),ty:new Float32Array(N),t0:now,iv:50,a:1,n:N}}
+  else{const gap=now-ip.t0;ip.iv=Math.max(16,Math.min(200,ip.iv*0.7+gap*0.3))}   // 결과가 오는 간격 (평균)
+  ip.t0=now;ip.a=0;ip.n=N;
+  for(let i=0;i<N;i++){const u=us[i],o=i*6;ip.px[i]=u.x;ip.py[i]=u.y;ip.tx[i]=U[o];ip.ty[i]=U[o+1];u.hp=U[o+2];u.flash=U[o+3];u.face=U[o+4];u.alive=U[o+5]>0}
+  B.rate=m.rate;
   const P=m.PR,np=P.length/5,pp=SIM.pool.p;B.proj.length=0;
   for(let i=0;i<np;i++){const p=pp[i]||(pp[i]={k:'arrow',x:0,y:0,ang:0,h:0}),o=i*5;p.k=P[o]?'stone':'arrow';p.x=P[o+1];p.y=P[o+2];p.ang=P[o+3];p.h=P[o+4];B.proj.push(p)}
   const X=m.FX,nf=X.length/10,fp=SIM.pool.f;B.fx.length=0;
@@ -2664,7 +2722,7 @@ function simApply(m){
 function simWorkerMain(){
   toast=m=>self.postMessage({t:'toast',m:String(m)});
   showResult=()=>{};
-  let ctl={speed:1,paused:false,skip:false},acc=0,last=0,lastPost=0,gen=0;
+  let ctl={speed:1,paused:false,skip:false},acc=0,last=0,lastPost=0,gen=0,rT=0,rS=0,rate=0,behind=false;
   const COLS=[],COLI=new Map(),KI={ring:0,death:1,hit:2};
   const colIdx=c=>{if(c===undefined)return -1;let i=COLI.get(c);if(i===undefined){i=COLS.length;COLS.push(c);COLI.set(c,i)}return i};
   const post=()=>{
@@ -2677,20 +2735,21 @@ function simWorkerMain(){
     const cas=F.castles.map(k=>[k.hp,k.alive?1:0,k.flash||0]);
     const sq=B.squads.map(q=>q.side?null:{cur:q.cur,flags:q.flags,dmg:q.dmg||0,kills:q.kills||0,after:q.after});
     self.postMessage({t:'snap',gen,time:B.time,over:B.over,res:B.res||null,hornT:B.hornT,shieldT:B.shieldT,rain:B.rain,esk:B.esk,eskAt:B.eskAt,wipe:!!B.wipeMsg,
-      U,PR,FX:FXA,cols:COLS,cas,sq},[U.buffer,PR.buffer,FXA.buffer]);
+      U,PR,FX:FXA,cols:COLS,cas,sq,rate},[U.buffer,PR.buffer,FXA.buffer]);
   };
   const loop=g=>{
     if(g!==gen||!B||B.over)return;
-    const now=performance.now(),dt=Math.min(0.25,(now-last)/1000),h=1/30;last=now;
+    const now=performance.now(),dt=Math.min(0.25,(now-last)/1000),h=1/30;last=now;behind=false;
     if(!ctl.paused){
       if(ctl.skip){while(!B.over&&performance.now()-now<40)stepSim(h);acc=0}   // ⏭ 끝까지 빨리
-      else{acc+=dt*ctl.speed*TIME_SCALE;while(acc>=h&&!B.over){stepSim(h);acc-=h;if(performance.now()-now>40){if(acc>h)acc=h;break}}}
-    }
+      else{acc+=dt*ctl.speed*TIME_SCALE;while(acc>=h&&!B.over){stepSim(h);acc-=h;if(performance.now()-now>40){if(acc>h){acc=h;behind=true}break}}}
+      if(now-rT>=500){if(rT)rate=(B.time-rS)/TIME_SCALE/((now-rT)/1000);rT=now;rS=B.time}   // 실제로 낸 속도 (×배)
+    }else{rT=0;rate=0}
     if(B.over||performance.now()-lastPost>=(ctl.paused?100:15)){lastPost=performance.now();post()}
-    if(!B.over)setTimeout(()=>loop(g),ctl.paused?30:ctl.skip?0:4);
+    if(!B.over)setTimeout(()=>loop(g),ctl.paused?30:(ctl.skip||behind)?0:4);   // 계산이 밀리면 쉬지 않고 이어서
   };
   self.onmessage=e=>{const m=e.data;
-    if(m.t==='start'){gen=m.gen;F=m.F;B=m.B;PV=null;S={stage:m.stage,step:4};ctl=m.ctl;acc=0;last=performance.now();lastPost=0;loop(gen)}
+    if(m.t==='start'){gen=m.gen;F=m.F;B=m.B;PV=null;S={stage:m.stage,step:4};ctl=m.ctl;acc=0;last=performance.now();lastPost=0;rT=0;rate=0;loop(gen)}
     else if(m.t==='ctl')ctl=m.ctl;
     else if(m.t==='skill'){if(B&&!B.over)skillEffect(m.k,m.x,m.y)}
     else if(m.t==='stop')gen=-1};
@@ -2712,17 +2771,20 @@ function skipKick(){
 function frame(now){
   const dt=Math.min(0.1,(now-last)/1000);last=now;
   if(SIM.active&&B){simCtl();if(performance.now()-SIM.last>8000&&!document.hidden)simBroken('별도 스레드 계산이 응답하지 않아 화면에서 이어서 계산할게요')}
+  if(B&&SIM.ip)simLerp(now);
   if(S.step===4&&B&&!B.over&&!B.paused){const h=1/30;
     if(SIM.active||B.skip)acc=0;   // 워커가 계산 중이면 화면은 그리기만   // ⏭ 끝까지 빨리는 skipPump가 따로 돌림 (화면은 계속 그림)
     else{acc+=dt*B.speed*TIME_SCALE;let n=0;const t0=performance.now();
       // 아주 큰 전투에서 계산이 밀리면 한 프레임에 계산하는 시간을 12ms까지로 묶음:
       // 예전에는 밀린 만큼 한꺼번에 계산하느라 프레임이 수백 ms씩 멈췄음 → 화면은 부드럽게, 진행만 그만큼 느려짐
       while(acc>=h&&n<24&&!B.over){stepSim(h);acc-=h;n++;if(performance.now()-t0>12){if(acc>h)acc=h;break}}
-      if(n>=24)acc=0}}
+      if(n>=24)acc=0;
+      const R=B.rateM||(B.rateM={t:now,s:B.time});if(now-R.t>=500){B.rate=(B.time-R.s)/TIME_SCALE/((now-R.t)/1000);R.t=now;R.s=B.time}}}
+  else if(B&&B.rateM)B.rateM=null;
   requestAnimationFrame(frame);   // 먼저 다음 프레임을 예약해 두어, 그리기 오류가 나도 화면이 멈추지 않게
   draw();
 }
-if(typeof IN_WORKER==='undefined')setInterval(()=>{if(S.step===4&&B){const el=$('#bstats');if(el)el.innerHTML=battleStats()}},250);
+if(typeof IN_WORKER==='undefined')setInterval(()=>{if(S.step===4&&B){const el=$('#bstats');if(el)el.innerHTML=battleStats();const sr=$('#spdReal');if(sr){const h=spdReal();if(sr.innerHTML!==h)sr.innerHTML=h}}},250);
 // ================= 첫 화면 =================
 const SITE_URL='https://euanchung.github.io/shape-war/';
 const IN_ARTIFACT=!!(window.claude&&typeof window.claude.use==='function');
