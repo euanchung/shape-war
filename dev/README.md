@@ -11,3 +11,5 @@ node dev/harness.js index.html dev/tnew.js
 - `tcrown.js` — 자동 플레이로 여러 판을 돌려 전투 시간 분포를 냄 (`GAMES=50 TL=100000 node dev/harnessTL.js index.html dev/tcrown.js`)
 - `tbench2.js` — 큰 전투 속도와 결과 지문: 난수를 고정해 끝까지 돌림. 최적화 전후 `hash`가 같으면 전투 결과가 완전히 같다는 뜻 (`SAVE=저장파일 ST=80 node dev/harness.js index.html dev/tbench2.js`, `K=3000`으로 스텝 수 제한)
 - 나머지 `t*.js` — 기능별 테스트
+- `tmanual.js` — 직접 편성·배치 도구: 되돌리기, 여러 분대 고르기, 방향키 이동, 앞줄 맞추기, 위아래 고르게, 합치기, 복제, 대형 돌리기, 여러 분대 깃발
+- `tskill.js` — 지휘관 기술(화살비·돌격 나팔·방패벽)과 전장 상황으로 큰 전투를 끝까지 (`SAVE=저장파일 ST=81,83,84 node dev/harness.js index.html dev/tskill.js`)

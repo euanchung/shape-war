@@ -54,6 +54,8 @@ button.on{background:#3b7ddd;border-color:#3b7ddd}
 .sq{padding:7px 9px;border-radius:8px;background:#212a35;margin-bottom:5px;cursor:pointer;border:1px solid transparent;font-size:13px}
 .sq:hover{background:#28323f}
 .sq.sel{border-color:#5b9bff;background:#243246}
+.box.evt{border:1px solid #ffd16655;background:#2a2a1e}
+details.keys{margin:8px 0;font-size:12px}details.keys summary{cursor:pointer;color:#9fb3c8}details.keys .muted{line-height:1.7;margin-top:4px}
 .warn{color:#ff8a7a}
 .ok{color:#7ddc8f}
 .box{background:#212a35;border-radius:9px;padding:10px;margin:8px 0}
@@ -267,7 +269,7 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show'
 
 // ================= 상태 =================
 let PV=null;   // PvP 중이면 {mode,opp,sd,back,...}
-let S, F=null, B=null, selSquad=0, selCamp=0, editMode='squad', showRange=false, drag=null, hover=null;
+let S, F=null, B=null, selSquad=0, selCamp=0, editMode='squad', showRange=false, drag=null, hover=null, selSet=new Set();   // selSet: 여러 분대를 함께 고른 경우(2개 이상)
 const mkSquad=()=>({comp:zero(),cols:1,x:0,y:0,placed:false,flags:[],priority:'none',after:'charge'});
 const mkCamp=()=>({n:0,cols:3,x:0,y:0,placed:false});
 const CAMP_PACK=5,CAMP_PRICE=2,CAMP_GAP=5,CAMP_UNLOCK=10;
@@ -282,7 +284,109 @@ let storageOK=false;
 function checkStorage(){try{const k=KEY+'.test';localStorage.setItem(k,'1');localStorage.removeItem(k);storageOK=true}catch(e){storageOK=false}}
 let savedAt=0;   // 마지막 저장 시각(ms) — 계정 저장과 이 브라우저 저장 중 최신 것을 고를 때 씀
 function saveData(){const d={},src=PV&&PV.back?Object.assign({},S,PV.back):S;SAVE_FIELDS.forEach(k=>d[k]=src[k]);d.savedAt=savedAt;return d}
-function save(){savedAt=Date.now();if(storageOK){try{localStorage.setItem(SAVE_KEY,JSON.stringify(saveData()))}catch(e){storageOK=false}}cloudQueue();updateSaveLbl()}
+function save(){undoTrack();savedAt=Date.now();if(storageOK){try{localStorage.setItem(SAVE_KEY,JSON.stringify(saveData()))}catch(e){storageOK=false}}cloudQueue();updateSaveLbl()}
+// ---- 되돌리기 (편성·배치·작전 단계): 저장할 때마다 분대·진 상태가 바뀌었으면 바뀌기 전 상태를 기억 ----
+// 모집 단계로 가거나 전투를 시작하면 비움 (병사 수가 바뀌면 예전 편성이 맞지 않으므로)
+const UNDO={st:[],re:[],base:null,at:0,quiet:false,key:null,last:null};   // key: 이어지는 조작(슬라이더·방향키)은 한 번으로 묶음
+function prepSnap(){return JSON.stringify({q:S.squads,c:S.camps,cc:S.campCells})}
+function undoTrack(){
+  if(UNDO.quiet)return;
+  if(B||!S||!(S.step===2||S.step===3)){UNDO.st=[];UNDO.re=[];UNDO.base=null;return}
+  const cur=prepSnap();
+  const key=UNDO.key;UNDO.key=null;
+  if(UNDO.base!==null&&cur!==UNDO.base){const now=Date.now(),merge=key&&key===UNDO.last&&now-UNDO.at<1500&&UNDO.st.length;
+    if(!merge){UNDO.st.push(UNDO.base);if(UNDO.st.length>60)UNDO.st.shift()}
+    UNDO.at=now;UNDO.last=key;UNDO.re=[]}
+  UNDO.base=cur;
+}
+function undoDo(redo){
+  const from=redo?UNDO.re:UNDO.st,to=redo?UNDO.st:UNDO.re;
+  if(!from.length){toast(redo?'다시 할 것이 없어요':'되돌릴 것이 없어요');return}
+  const d=JSON.parse(from[from.length-1]),dm=(S.campCells-d.cc)/CAMP_PACK*CAMP_PRICE;   // 진 구매를 되돌리면 돈도 돌려받음
+  if(S.money+dm<0){toast('돈이 모자라 되돌릴 수 없어요');return}
+  from.pop();to.push(prepSnap());S.money+=dm;S.campCells=d.cc;
+  S.squads=d.q.map(q=>Object.assign(mkSquad(),q,{comp:Object.assign(zero(),q.comp)}));
+  S.camps=d.c.map(c=>Object.assign(mkCamp(),c));
+  rebuildCampMaps(0);selSquad=clamp(selSquad,0,S.squads.length-1);selCamp=clamp(selCamp,0,S.camps.length-1);drag=null;
+  selSet=new Set([...selSet].filter(i=>i<S.squads.length));if(selSet.size<2)selSet.clear();else selSet.add(selSquad);
+  UNDO.quiet=true;save();UNDO.quiet=false;UNDO.base=prepSnap();UNDO.at=0;renderPanel();
+  toast(redo?'↷ 다시 했어요':'↶ 되돌렸어요');
+}
+function undoRow(){return `<div class="row"><button data-act="undo" ${UNDO.st.length?'':'disabled'} title="Ctrl+Z">↶ 되돌리기</button><button data-act="redo" ${UNDO.re.length?'':'disabled'} title="Ctrl+Y">↷ 다시 하기</button></div>`}
+// ---- 여러 분대 고르기 ----
+function selIds(){const a=selSet.size>1?[...selSet].filter(i=>i<S.squads.length):[];if(!a.includes(selSquad)&&S.squads[selSquad])a.unshift(selSquad);return a}
+function toggleSel(i){if(!selSet.size)selSet.add(selSquad);
+  if(selSet.has(i)&&selSet.size>1){selSet.delete(i);if(selSquad===i)selSquad=[...selSet][0]}else{selSet.add(i);selSquad=i}
+  if(selSet.size<2)selSet.clear()}
+const placedIds=()=>selIds().filter(i=>S.squads[i].placed&&sumc(S.squads[i].comp));
+// 고른 분대를 dx,dy칸 옮김 (하나라도 못 가면 그대로)
+function nudge(dx,dy){const ids=placedIds();if(!ids.length)return;touched=true;
+  const o=ids.map(i=>[S.squads[i].x,S.squads[i].y]);ids.forEach(i=>{S.squads[i].x+=dx;S.squads[i].y+=dy});
+  if(!ids.every(i=>validPlace(S.squads[i],S.squads[i].x,S.squads[i].y,0,i))){ids.forEach((i,k)=>{S.squads[i].x=o[k][0];S.squads[i].y=o[k][1]});toast('그쪽으로는 옮길 수 없어요 (배치 구역·장애물·다른 분대)');return}
+  UNDO.key='nudge';save();renderPanel()}
+// 대형 가로↔세로 돌리기
+function rotateSel(){let n=0;for(const i of selIds()){const q=S.squads[i],fm=formation(q.comp,q.cols,1);if(fm.n<2||fm.r===fm.c)continue;q.cols=clamp(fm.r,1,fm.n);afterFormChange(q);n++}
+  if(!n)toast('돌려도 모양이 같아요')}
+// 앞줄(적 쪽 끝) 맞추기: 가장 앞선 분대에 맞춰 나란히. 장애물·다른 분대에 막히면 그 바로 뒤까지
+function groupFront(){const ids=placedIds();if(ids.length<2)return;
+  const fw=i=>formation(S.squads[i].comp,S.squads[i].cols,1).w,front=i=>S.squads[i].x+fw(i);
+  const target=Math.max(...ids.map(front));let bad=0;ids.sort((a,b)=>front(b)-front(a));
+  for(const i of ids){const q=S.squads[i],x0=snap(target-fw(i));let ok=false;
+    for(let nx=x0;nx>=x0-12;nx-=0.5)if(validPlace(q,nx,q.y,0,i)){q.x=nx;ok=true;break}
+    if(!ok)bad++}
+  toast(bad?`분대 ${ids.length-bad}개의 앞줄을 맞췄어요 (${bad}개는 막혀서 그대로)`:`분대 ${ids.length}개의 앞줄을 맞췄어요`)}
+// 위아래 고르게: 지금 위아래 순서 그대로 전쟁터 높이에 같은 간격으로 (가로 위치는 그대로)
+function groupSpread(){const ids=placedIds();if(ids.length<2)return;
+  const fh=i=>formation(S.squads[i].comp,S.squads[i].cols,1).h;ids.sort((a,b)=>S.squads[a].y-S.squads[b].y);
+  const H=ids.reduce((s,i)=>s+fh(i),0),gap=(F.rows-H)/(ids.length+1);
+  if(gap<0.5){toast('분대가 너무 커서 위아래로 벌릴 공간이 없어요');return}
+  ids.forEach(i=>S.squads[i].placed=false);let y=gap,bad=0;
+  for(const i of ids){const q=S.squads[i],oy=q.y,ox=q.x,ny=snap(y);y+=fh(i)+gap;q.placed=true;
+    if(validPlace(q,q.x,ny,0,i)){q.y=ny;continue}
+    q.y=ny;const p=findNear(q,i,4);if(p){q.x=p[0];q.y=p[1];continue}
+    q.x=ox;q.y=oy;bad++;if(!validPlace(q,q.x,q.y,0,i))relocateNear(q,i)}
+  toast(bad?`분대 ${ids.length-bad}개를 고르게 놓았어요 (${bad}개는 막혀서 그대로)`:`분대 ${ids.length}개를 위아래로 고르게 놓았어요`)}
+// 고른 분대를 지금 분대 하나로 합치기
+function groupMerge(){const ids=selIds();if(ids.length<2)return;const p=S.squads[selSquad],others=ids.filter(i=>i!==selSquad);
+  others.forEach(i=>ORDER.forEach(t=>p.comp[t]+=S.squads[i].comp[t]||0));
+  S.squads=S.squads.filter((q,i)=>!others.includes(i));selSquad=S.squads.indexOf(p);selSet.clear();
+  p.cols=autoCols(sumc(p.comp));afterFormChange(p);toast(`분대 ${others.length+1}개를 분대 ${selSquad+1} 하나로 합쳤어요`)}
+// 같은 편성으로 분대 하나 더 (미편성 병사로, 모자라면 있는 만큼). 명령·깃발도 복사
+function dupSquad(i){const q=S.squads[i];if(!q||!sumc(q.comp))return;
+  if(S.squads.length>=30){toast('분대는 30개까지 만들 수 있어요');return}
+  const pool=poolCounts(),nq=mkSquad();ORDER.forEach(t=>nq.comp[t]=Math.max(0,Math.min(q.comp[t]||0,pool[t])));
+  if(!sumc(nq.comp)){toast('남은(미편성) 병사가 없어서 복제할 수 없어요. ① 모집에서 더 사세요');return}
+  const full=ORDER.every(t=>nq.comp[t]===(q.comp[t]||0));
+  nq.cols=clamp(q.cols,1,sumc(nq.comp));nq.priority=q.priority;nq.after=q.after;nq.flags=q.flags.map(f=>({x:f.x,y:f.y}));
+  S.squads.push(nq);const j=S.squads.length-1;
+  if(q.placed){const fm=formation(q.comp,q.cols,1);nq.x=q.x;nq.y=q.y+fm.h+0.5;nq.placed=true;
+    if(!relocateNear(nq,j))toast('새 분대를 놓을 빈자리가 없어요. 배치 구역의 빈 곳을 클릭해 배치하세요')}
+  selSquad=j;selSet.clear();toast(full?`분대 ${i+1}과 같은 편성으로 분대 ${j+1}을 만들었어요`:`남은 병사만큼 분대 ${j+1}을 만들었어요 (일부 병종은 모자람)`)}
+// 여러 분대에 깃발: 고른 분대마다 주 분대와의 거리만큼 옮긴 자리에 꽂아 대형을 유지한 채 이동 (막힌 칸이면 가까운 빈 칸)
+function groupFlagPos(j,p){
+  if(j===selSquad)return {x:p.x,y:p.y};
+  const a=squadCenter(S.squads[selSquad],0),b=squadCenter(S.squads[j],0);
+  let x=clamp(p.x+b.x-a.x,0.5,F.cols-0.5),y=clamp(p.y+b.y-a.y,0.5,F.rows-0.5);
+  if(!passI(idxOf(x,y),false)){let best=null,bd=1e9;const cx=Math.floor(x),cy=Math.floor(y);
+    for(let dy=-6;dy<=6;dy++)for(let dx=-6;dx<=6;dx++){const X=cx+dx,Y=cy+dy;if(X<0||Y<0||X>=F.cols||Y>=F.rows||!passI(X+Y*F.cols,false))continue;const d=dx*dx+dy*dy;if(d<bd){bd=d;best={x:X+0.5,y:Y+0.5}}}
+    if(best){x=best.x;y=best.y}}
+  return {x,y};
+}
+const ROLE_KO={front:'전열',ranged:'원거리',cat:'투척기',guard:'호위',flank:'측면',ninja:'닌자'};
+// 마우스를 올린 분대(우리·적)의 구성을 보여 줌
+function drawHoverTip(){
+  if(!hover||drag||pan||S.step<2||S.step>3||!F)return;
+  let q=null,lab='',col=BLUE_S;const i=hitSquad(hover);
+  if(i>=0){q=S.squads[i];lab='분대 '+(i+1)}
+  else for(let j=F.enemySquads.length-1;j>=0;j--){const o=F.enemySquads[j];if(!o.placed)continue;const fm=formation(o.comp,o.cols,-1);if(!fm.n)continue;
+    if(hover.x>=o.x&&hover.x<=o.x+fm.w&&hover.y>=o.y&&hover.y<=o.y+fm.h){q=o;lab='적 '+(j+1)+(o.role&&ROLE_KO[o.role]?' · '+ROLE_KO[o.role]:'');col=RED_S;break}}
+  if(!q)return;
+  const lines=[lab+' · '+sumc(q.comp)+'명',...ORDER.filter(t=>q.comp[t]>0).map(t=>SYM[t]+' '+TYPES[t].name+' '+q.comp[t])];
+  ctx.font='12px sans-serif';const w=Math.max(...lines.map(l=>ctx.measureText(l).width))+14,h=lines.length*16+8;
+  let X=SX(hover.x)+16,Y=SY(hover.y)+16;if(X+w>L.W-4)X=SX(hover.x)-16-w;if(Y+h>L.H-4)Y=L.H-4-h;
+  ctx.fillStyle='rgba(16,20,27,0.92)';ctx.fillRect(X,Y,w,h);ctx.fillStyle=col;ctx.fillRect(X,Y,3,h);
+  ctx.textAlign='left';ctx.textBaseline='top';lines.forEach((l,k)=>{ctx.fillStyle=k?'#cdd6e2':'#fff';ctx.font=(k?'':'bold ')+'12px sans-serif';ctx.fillText(l,X+8,Y+5+k*16)});
+}
 // ---- 계정 저장(공유 페이지에서만): 로그인한 사람마다 자기 진도가 계정에 저장되어 다른 기기에서도 이어짐 ----
 const CLOUD={db:null,ref:null,ok:false,busy:false,dirty:false,timer:0};
 function cloudQueue(){if(!CLOUD.ref)return;CLOUD.dirty=true;clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(cloudFlush,1200)}
@@ -953,7 +1057,7 @@ function drawSquadStatic(q,side,idx,sel,bad){
     for(const u of fm.units){if(u.type!==t)continue;const X=SX(q.x+u.dx),Y=SY(q.y+u.dy);if(X<-sz||Y<-sz||X>L.W+sz||Y>L.H+sz)continue;
       if(!on){pbStart(fill,lw?stroke:null,lw);on=true}addShape(ctx,d.shape,X,Y,sz,ang);pbAdd()}
     if(on)pbFlush()}
-  if(sel){ctx.setLineDash([5,4]);ctx.strokeStyle=bad?'#ff4':'#fff';ctx.lineWidth=2;ctx.strokeRect(SX(q.x)-3,SY(q.y)-3,fm.w*c+6,fm.h*c+6);ctx.setLineDash([])}
+  if(sel){ctx.setLineDash([5,4]);ctx.strokeStyle=bad?'#ff4':sel===2?'#ffc23d':'#fff';ctx.lineWidth=2;ctx.strokeRect(SX(q.x)-3,SY(q.y)-3,fm.w*c+6,fm.h*c+6);ctx.setLineDash([])}
   badge(SX(q.x),SY(q.y)-1,(side?'적':'')+(idx+1),side?RED_S:BLUE_S);
 }
 function draw(){
@@ -999,14 +1103,17 @@ function drawPrep(){
       for(const u of fm.units){const d=TYPES[u.type];if(!d.ranged)continue;ctx.beginPath();ctx.arc(SX(q.x+u.dx),SY(q.y+u.dy),d.range*c,0,7);ctx.fillStyle=u.type==='cat'?'rgba(255,120,0,0.035)':'rgba(224,72,62,0.05)';ctx.fill()}}
   }
   F.enemySquads.forEach((q,i)=>q.placed&&drawSquadStatic(q,1,i,false,false));
-  S.squads.forEach((q,i)=>{if(!q.placed||!sumc(q.comp))return;const bad=drag&&!drag.valid&&(drag.kind==='all'||drag.kind==='squad'&&drag.i===i);drawSquadStatic(q,0,i,i===selSquad&&S.step>=2,bad)});
+  S.squads.forEach((q,i)=>{if(!q.placed||!sumc(q.comp))return;const bad=drag&&!drag.valid&&(drag.kind==='all'&&drag.ids.includes(i)||drag.kind==='squad'&&drag.i===i);drawSquadStatic(q,0,i,S.step<2?0:i===selSquad?1:selSet.has(i)?2:0,bad)});
+  if(drag&&drag.kind==='box'){const x=SX(Math.min(drag.x0,drag.x1)),y=SY(Math.min(drag.y0,drag.y1)),w=Math.abs(drag.x1-drag.x0)*c,h=Math.abs(drag.y1-drag.y0)*c;
+    ctx.fillStyle='rgba(120,180,255,0.12)';ctx.fillRect(x,y,w,h);ctx.setLineDash([4,3]);ctx.strokeStyle='#8fc1ff';ctx.lineWidth=1.5;ctx.strokeRect(x,y,w,h);ctx.setLineDash([])}
   if(S.step===3){
-    S.squads.forEach((q,i)=>{if(!q.placed||!sumc(q.comp)||!q.flags.length)return;const sel=i===selSquad,{x,y}=squadCenter(q,0),ord=flagOrder(x,y,q.flags);
+    S.squads.forEach((q,i)=>{if(!q.placed||!sumc(q.comp)||!q.flags.length)return;const sel=i===selSquad||selSet.has(i),{x,y}=squadCenter(q,0),ord=flagOrder(x,y,q.flags);
       ctx.globalAlpha=sel?0.9:0.35;ctx.strokeStyle=BLUE;ctx.lineWidth=sel?2.5:1.5;ctx.setLineDash([7,5]);ctx.beginPath();ctx.moveTo(SX(x),SY(y));ord.forEach(f=>ctx.lineTo(SX(f.x),SY(f.y)));ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
       ord.forEach((f,k)=>drawFlag(f.x,f.y,String(i+1),sel?BLUE:'#6f8fbf',sel?1:0.55,sel));
       if(sel)ord.forEach((f,k)=>{ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText('#'+(k+1),SX(f.x),SY(f.y)+10)});
     });
   }
+  drawHoverTip();
 }
 // ---- 전투 화면 그리기 ----
 // 큰 전투(6000명+)에서 병사·발사체·효과를 하나씩 칠하면 프레임마다 수십 ms가 걸려 화면이 끊김.
@@ -1069,6 +1176,7 @@ function drawBattle(){
       else{pbStart(null,'#fff',1.5);const s=c*0.35;for(const f of list){const X=SX(f.x),Y=SY(f.y);ctx.moveTo(X-s,Y-s);ctx.lineTo(X+s,Y+s);pbAdd()}}
       pbFlush()}
     ctx.globalAlpha=1}
+  drawCommand();
   if(B.paused){ctx.fillStyle='#000a';ctx.fillRect(10,10,96,30);ctx.fillStyle='#fff';ctx.font='bold 15px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('⏸ 일시정지',58,25)}
 }
 
@@ -1134,6 +1242,84 @@ function idleMoneyWarn(){
   const aV=ORDER.reduce((s,t)=>s+S.army[t]*TYPES[t].cost,0);
   return S.money>=Math.max(30,aV*0.15);
 }
+// ================= 지휘관 기술 · 전장 상황 =================
+// 늦은 스테이지가 단조롭지 않게: 전투 중 직접 쓰는 기술 3가지(전투마다 한 번씩), 41스테이지부터 스테이지마다 정해진 날씨·상황,
+// 60스테이지부터는 적 지휘관도 우리가 뭉친 곳에 화살비를 쏨 (미리 경고). 기술·상황이 없으면 전투 계산은 예전과 똑같음
+const SKILL_UNLOCK=15,EVENT_FROM=41,ENEMY_SKILL_FROM=60;
+const RAIN_R=6,RAIN_DMG=30,RAIN_DELAY=2,BUFF_T=16;   // 시간은 시뮬레이션 초 (화면 시계 1초 = 2)
+const SKILLS={arrow:{icon:'🏹',name:'화살비',code:'KeyQ',key:'Q',desc:'누른 뒤 전쟁터를 클릭 → 1초 뒤 반지름 6칸 안 적에게 30 피해 (방패병은 덜 맞고 숲 속은 안 맞음)'},
+  horn:{icon:'📯',name:'돌격 나팔',code:'KeyW',key:'W',desc:'8초 동안 아군 이동 속도 +40%, 공격력 +30%'},
+  shield:{icon:'🛡',name:'방패벽',code:'KeyE',key:'E',desc:'8초 동안 아군이 받는 피해 절반'}};
+const skillsOn=()=>!PV&&S.stage>=SKILL_UNLOCK;
+const EVENTS={
+  fog:{icon:'🌫',name:'짙은 안개',desc:'양쪽 모두 탐지 거리 40% 감소 — 적이 가까이 와야 보여요',bonus:1.2},
+  rain:{icon:'🌧',name:'폭우',desc:'양쪽 모두 원거리 사거리 25% 감소, 이동 속도 15% 감소',bonus:1.2},
+  tail:{icon:'🌬',name:'순풍',desc:'바람이 적 쪽으로 — 우리 원거리 사거리 +20%, 적 원거리 사거리 -15%',bonus:1},
+  head:{icon:'🌪',name:'맞바람',desc:'바람이 우리 쪽으로 — 우리 원거리 사거리 -15%, 적 원거리 사거리 +20%',bonus:1.3},
+  elite:{icon:'💪',name:'정예 적군',desc:'적 병사 체력 +35%',bonus:1.5},
+  supply:{icon:'💰',name:'보급 부대',desc:'전투는 평소대로, 이기면 보상이 크게 늘어나요',bonus:1.6},
+};
+// 스테이지 번호로 정해짐 (다시 도전해도 같음). 41스테이지부터, 보스 스테이지 제외, 40%는 평소대로
+function stageEvent(st){
+  if(PV||st<EVENT_FROM||isBoss(st))return null;
+  const r=mulberry32(st*7919+13);if(r()<0.4)return null;
+  const keys=Object.keys(EVENTS),k=keys[Math.floor(r()*keys.length)];return Object.assign({id:k},EVENTS[k]);
+}
+function evtBox(){const e=F&&!PV?stageEvent(S.stage):null;if(!e)return '';
+  return `<div class="box evt">${e.icon} <b>이번 전장: ${e.name}</b><div class="muted" style="margin:2px 0 0">${e.desc}${e.bonus>1?` · 이기면 보상 ×${e.bonus}`:''}</div></div>`}
+// 전장 상황에 맞게 고친 병종 정보 (양쪽 따로). 상황이 없으면 원래 TYPES 그대로
+function battleTypes(ev){
+  if(!ev||ev.id==='supply')return [TYPES,TYPES];
+  return [0,1].map(side=>{const o={};for(const t of ORDER){const d=Object.assign({},TYPES[t]);
+    if(ev.id==='fog')d.detect=Math.max(3,d.detect*0.6);
+    if(ev.id==='rain'){if(d.ranged)d.range*=0.75;d.speed*=0.85}
+    if(d.ranged&&(ev.id==='tail'||ev.id==='head'))d.range*=((side===0)===(ev.id==='tail'))?1.2:0.85;
+    if(ev.id==='elite'&&side===1)d.hp=Math.round(d.hp*1.35);
+    o[t]=d}return o});
+}
+// 기술 쓰기. 화살비는 처음 누르면 조준(전쟁터 클릭 대기), 자리를 주면 발사
+function useSkill(k,x,y){
+  if(!B||B.over||!B.sk||!B.sk[k])return false;
+  if(k==='arrow'){if(x===undefined){B.aim=B.aim==='arrow'?null:'arrow';setCursor();renderPanel();return false}
+    B.rain.push({side:0,x:clamp(x,0,F.cols),y:clamp(y,0,F.rows),at:B.time+RAIN_DELAY,done:false});B.aim=null}
+  else if(k==='horn'){B.hornT=B.time+BUFF_T;toast('📯 돌격 나팔! 8초 동안 아군이 빨라지고 강해집니다')}
+  else if(k==='shield'){B.shieldT=B.time+BUFF_T;toast('🛡 방패벽! 8초 동안 아군이 받는 피해가 절반')}
+  B.sk[k]--;setCursor();renderPanel();return true;
+}
+// 매 스텝: 떨어질 때가 된 화살비 처리 + 적 지휘관 판단
+function commandStep(){
+  for(const r of B.rain){if(r.done||B.time<r.at)continue;r.done=true;
+    for(const e of gridNear(1-r.side,r.x,r.y,RAIN_R+1.9))if(e.alive&&Math.hypot(e.x-r.x,e.y-r.y)<=RAIN_R+e.r&&!inT(e,T_FOREST)){hurt(e,RAIN_DMG,true,null);B.fx.push({k:'hit',x:e.x,y:e.y,t:0,T:0.25})}
+    B.fx.push({k:'ring',x:r.x,y:r.y,r0:RAIN_R*0.3,r1:RAIN_R,t:0,T:0.6,col:r.side?'#ff8a7a':'#9cc4ff'})}
+  if(B.rain.length&&B.rain.some(r=>r.done))B.rain=B.rain.filter(r=>!r.done);
+  if(B.esk>0&&B.time>=B.eskAt){   // 우리 병사가 가장 많이 뭉친 곳 (150명쯤만 골라 봄)
+    let best=null,bn=0;const us=B.side[0],stp=Math.max(1,Math.floor(us.length/150));
+    for(let i=0;i<us.length;i+=stp){const u=us[i];if(!u.alive)continue;let n=0;
+      for(const e of gridNear(0,u.x,u.y,RAIN_R))if(e.alive&&Math.hypot(e.x-u.x,e.y-u.y)<=RAIN_R)n++;
+      if(n>bn){bn=n;best=u}}
+    if(best&&bn>=10){B.rain.push({side:1,x:best.x,y:best.y,at:B.time+3,done:false});B.esk--;B.eskAt=B.time+50;
+      toast('⚠ 적 지휘관이 화살비를 쏩니다!'+(B.sk&&B.sk.shield?' 🛡 방패벽(E)으로 피해를 줄일 수 있어요':''))}
+    else B.eskAt=B.time+6}
+}
+function drawCommand(){
+  const c=L.cell,ev=B.ev;
+  if(ev&&ev.id==='fog'){ctx.fillStyle='rgba(210,218,228,0.22)';ctx.fillRect(L.ox,L.oy,F.cols*c,F.rows*c)}
+  if(ev&&ev.id==='rain'){ctx.strokeStyle='rgba(180,200,230,0.35)';ctx.lineWidth=1;ctx.beginPath();for(let i=0;i<140;i++){const x=Math.random()*L.W,y=Math.random()*L.H;ctx.moveTo(x,y);ctx.lineTo(x-4,y+12)}ctx.stroke()}
+  for(const r of B.rain){const X=SX(r.x),Y=SY(r.y),R=RAIN_R*c,left=Math.max(0,r.at-B.time);
+    ctx.globalAlpha=0.18+0.2*Math.abs(Math.sin(performance.now()/120));ctx.fillStyle=r.side?'#ff5040':'#5b9bff';ctx.beginPath();ctx.arc(X,Y,R,0,Math.PI*2);ctx.fill();
+    ctx.globalAlpha=1;ctx.setLineDash([6,4]);ctx.strokeStyle=r.side?'#ff8a7a':'#cfe2ff';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='#fff';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('🏹 '+(left/TIME_SCALE).toFixed(1),X,Y)}
+  if(B.aim&&hover){ctx.setLineDash([5,4]);ctx.strokeStyle='#cfe2ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(SX(hover.x),SY(hover.y),RAIN_R*c,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}
+  const tags=[];if(ev)tags.push(ev.icon+' '+ev.name);
+  if(B.hornT>B.time)tags.push('📯 '+Math.ceil((B.hornT-B.time)/TIME_SCALE)+'초');if(B.shieldT>B.time)tags.push('🛡 '+Math.ceil((B.shieldT-B.time)/TIME_SCALE)+'초');
+  if(B.aim)tags.push('🏹 화살비: 전쟁터를 클릭 (Esc·우클릭 취소)');
+  if(tags.length){ctx.font='bold 14px sans-serif';const txt=tags.join('    '),w=ctx.measureText(txt).width+22;
+    const ty=Math.max(48,L.oy-34);ctx.fillStyle='#000b';ctx.fillRect(L.W/2-w/2,ty,w,28);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,L.W/2,ty+14)}   // 오른쪽 위 확대 버튼과 겹치지 않게
+}
+function skillBox(){if(!B||!B.sk)return '';
+  return `<div class="box"><b>지휘관 기술</b> <span class="muted">(전투마다 한 번씩 · 단축키 Q W E)</span>
+    <div class="row">${Object.entries(SKILLS).map(([k,s])=>`<button data-act="sk" data-v="${k}" class="${B.aim===k?'on':''}" ${B.sk[k]&&!B.over?'':'disabled'} title="${s.desc}">${s.icon} ${s.name} <span class="muted">${s.key}</span></button>`).join('')}</div>
+    <div class="muted" style="margin:2px 0 0;line-height:1.6">${Object.values(SKILLS).map(s=>`${s.icon} ${s.desc}`).join('<br>')}</div></div>`}
 function guardedStart(){
   if(!idleMoneyWarn()){startBattle();return}
   dialog(`<p class="dmsg">💰 쓰지 않은 돈 <b>${S.money}원</b>이 남아 있어요.<br>적군은 <b>이 돈까지 모두 병사로 바꾼 것으로</b> 계산해서 나와요.<br>그대로 공격하면 그만큼 불리해요.</p>
@@ -1147,12 +1333,14 @@ function startBattle(){
   const act2=S.squads.map((s,i)=>({s,i})).filter(o=>o.s.placed&&sumc(o.s.comp)>0);
   if(PV){PV.mySnap=armySnap();const free=F.enemySquads.filter(q=>!q.flags.length&&(q.priority||'none')==='none');if(free.length)planSquads(free,1,act2.map(o=>o.s))}
   else planEnemy(act2.map(o=>o.s));
-  B={units:[],proj:[],fx:[],time:0,speed:B?B.speed:lastSpeed(),paused:false,squads:[],over:false,side:[[],[]],uid:0,alive:[1,1]};
+  const ev=PV?null:stageEvent(S.stage),TD=battleTypes(ev);
+  B={units:[],proj:[],fx:[],time:0,speed:B?B.speed:lastSpeed(),paused:false,squads:[],over:false,side:[[],[]],uid:0,alive:[1,1],
+     ev,sk:skillsOn()?{arrow:1,horn:1,shield:1}:null,hornT:-1,shieldT:-1,rain:[],aim:null,esk:!PV&&S.stage>=ENEMY_SKILL_FROM?(S.stage>=100?2:1):0,eskAt:30};
   const mk=(sq,side,label)=>{
     const fm=formation(sq.comp,sq.cols,side?-1:1);
     const bs={side,label,flags:sq.flags.map(f=>({x:f.x,y:f.y})),cur:null,after:sq.after||'charge',priority:sq.priority||'none',units:[],stuck:0,best:1e9,march:1,src:sq,
       packR:0,inR:0,rally:null,dmg:0,kills:0};   // 나중에 채우는 값도 미리 만들어 둠 (분대 객체 모양을 같게 → 빠름)
-    for(const u of fm.units){const d=TYPES[u.type];
+    for(const u of fm.units){const d=TD[side][u.type];
       const unit={id:B.uid++,side,type:u.type,d,x:sq.x+u.dx,y:sq.y+u.dy,r:d.size*0.47,hp:d.hp,sq:bs,offx:u.dx-fm.w/2,offy:u.dy-fm.h/2,
         cd:Math.random()*d.cd,rt:Math.random()*0.3,target:null,gt:null,moved:0,flash:0,face:side?-1:1,alive:true,wpT:0,wpG:-1,direct:true};
       bs.units.push(unit);B.units.push(unit);B.side[side].push(unit)}
@@ -1160,6 +1348,7 @@ function startBattle(){
   };
   act2.forEach(o=>mk(o.s,0,o.i+1));F.enemySquads.forEach((s,i)=>mk(s,1,i+1));
   S.step=4;renderPanel();trumpet();
+  if(ev)toast(`${ev.icon} ${ev.name}: ${ev.desc}`);
 }
 function inT(u,t){return F.T[idxOf(u.x,u.y)]===t}
 function los(x0,y0,x1,y1,ignore=-1){
@@ -1246,7 +1435,7 @@ function flowField(gi,climb){
 }
 function moveTo(u,gx,gy,spd,dt){
   gx=clamp(gx,0.5,F.cols-0.5);gy=clamp(gy,0.5,F.rows-0.5);
-  const ci=idxOf(u.x,u.y),v=spd*SPEED*(F.T[ci]===T_MUD?0.5:1)*dt,gci=idxOf(gx,gy),climb=!!u.d.climb;
+  const ci=idxOf(u.x,u.y),v=spd*SPEED*(F.T[ci]===T_MUD?0.5:1)*(u.side===0&&B.hornT>B.time?1.4:1)*dt,gci=idxOf(gx,gy),climb=!!u.d.climb;
   let wx=gx,wy=gy;u.wpT-=dt;
   if(u.wpT<=0||u.wpG!==gci){u.wpT=0.25+Math.random()*0.1;u.wpG=gci;u.direct=lineClear(u,gx,gy)}
   if(!u.direct){const wide=isWide(u);let f=wide?flowFieldW(gci):flowField(gci,climb),cd=f[ci];
@@ -1336,6 +1525,7 @@ function ninjaHop(u,cur){
 }
 function hurt(e,dmg,ranged,src){
   if(!e.alive)return;if(ranged&&e.d.rangedRes)dmg*=e.d.rangedRes;
+  if(e.side===0&&B.shieldT>B.time)dmg*=0.5;   // 🛡 방패벽
   if(src){src.sq.dmg=(src.sq.dmg||0)+Math.min(dmg,e.hp);if(e.hp<=dmg)src.sq.kills=(src.sq.kills||0)+1}
   e.hp-=dmg;e.flash=0.12;
   if(e.side===1&&e.sq.after==='hold')e.sq.after='charge';
@@ -1352,14 +1542,14 @@ function hurtCastle(k,dmg,src){
 function goCrown(u,k,dt){moveTo(u,k.side?k.x0-0.7:k.x1+0.7,clamp(u.y,k.y0+0.5,k.y1-0.5),u.d.speed,dt)}   // 상대 왕관 앞으로
 function rectDist(k,x,y){return Math.hypot(x-clamp(x,k.x0,k.x1),y-clamp(y,k.y0,k.y1))}
 function attack(u,t,tx,ty){
-  const d=u.d;
-  if(u.type==='archer'){B.proj.push({k:'arrow',side:u.side,src:u,x:u.x,y:u.y,t,tx,ty,dmg:d.atk,ang:Math.atan2(ty-u.y,tx-u.x)});return}
-  if(u.type==='cat'){const dist=Math.hypot(tx-u.x,ty-u.y);B.proj.push({k:'stone',side:u.side,src:u,sx:u.x,sy:u.y,tx,ty,x:u.x,y:u.y,h:0,t:0,T:0.4+dist/12,dmg:d.atk,spl:d.splash,top:Math.max(1.5,dist*0.22)});return}
+  const d=u.d,atk=d.atk*(u.side===0&&B.hornT>B.time?1.3:1);   // 📯 돌격 나팔
+  if(u.type==='archer'){B.proj.push({k:'arrow',side:u.side,src:u,x:u.x,y:u.y,t,tx,ty,dmg:atk,ang:Math.atan2(ty-u.y,tx-u.x)});return}
+  if(u.type==='cat'){const dist=Math.hypot(tx-u.x,ty-u.y);B.proj.push({k:'stone',side:u.side,src:u,sx:u.x,sy:u.y,tx,ty,x:u.x,y:u.y,h:0,t:0,T:0.4+dist/12,dmg:atk,spl:d.splash,top:Math.max(1.5,dist*0.22)});return}
   if(u.type==='hex'){
-    for(const e of gridNear(1-u.side,u.x,u.y,d.aoe+1.9))if(e.alive&&Math.hypot(e.x-u.x,e.y-u.y)<=d.aoe+e.r&&los(u.x,u.y,e.x,e.y))hurt(e,d.atk,false,u);
-    for(const k of F.castles)if(k.alive&&k.side!==u.side&&rectDist(k,u.x,u.y)<=d.aoe)hurtCastle(k,d.atk,u);
+    for(const e of gridNear(1-u.side,u.x,u.y,d.aoe+1.9))if(e.alive&&Math.hypot(e.x-u.x,e.y-u.y)<=d.aoe+e.r&&los(u.x,u.y,e.x,e.y))hurt(e,atk,false,u);
+    for(const k of F.castles)if(k.alive&&k.side!==u.side&&rectDist(k,u.x,u.y)<=d.aoe)hurtCastle(k,atk,u);
     B.fx.push({k:'ring',x:u.x,y:u.y,r0:u.r,r1:d.aoe,t:0,T:0.4,col:u.side?'#ff9a8a':'#9cc4ff'});return}
-  let dmg=d.atk;
+  let dmg=atk;
   if(d.charge&&u.moved>=4){dmg*=d.charge;B.fx.push({k:'ring',x:u.x,y:u.y,r0:0.3,r1:1.4,t:0,T:0.3,col:'#ffe066'})}
   u.moved=0;
   if(t.castle)hurtCastle(t.castle,dmg,u);else{hurt(t,dmg,false,u);B.fx.push({k:'hit',x:t.x,y:t.y,t:0,T:0.15})}
@@ -1485,6 +1675,7 @@ function stepSim(dt){
         B.fx.push({k:'ring',x:p.tx,y:p.ty,r0:0.3,r1:p.spl,t:0,T:0.45,col:'#5a4a3a'})}
     }
   }
+  if(B.rain.length||B.esk)commandStep();
   // 끝난 발사체·효과는 제자리에서 걸러냄 (매 스텝 새 배열을 만들지 않음, 순서는 그대로)
   {const P=B.proj;let w=0;for(let i=0;i<P.length;i++){const p=P[i];if(!p.dead)P[w++]=p}P.length=w}
   {const X=B.fx;let w=0;for(let i=0;i<X.length;i++){const f=X[i];f.t+=dt;if(f.t<f.T)X[w++]=f}X.length=w}
@@ -1525,6 +1716,8 @@ function showResult(win,why){
     reward=Math.min(cap,a+b+c);detail=`기본 ${a}원 + 처치 보상 ${b}원 + 연패 보너스 ${c}원 (${S.lossStreak}연패)${a+b+c>cap?` → 최대 ${cap}원`:''}`}
   const lost=zero();
   for(const u of B.side[0])if(!u.alive)lost[u.type]++;   // 쓰러진 병사도 다음 전투에 그대로 복귀
+  const ev=B.ev;let evTxt='';
+  if(win&&ev&&ev.bonus>1){const r0=reward;reward=Math.round(reward*ev.bonus);evTxt=`${ev.icon} ${ev.name} 보너스 ×${ev.bonus} (+${reward-r0}원)`}
   S.money+=reward;const st=S.stage,rk0=rankOf(rankSt());let allClear=false;const un0=ORDER.filter(t=>isUnlocked(t));
   if(win){S.best[st]=Math.max(S.best[st]||0,stars);if(st<MAX_STAGE){S.stage++}else if(!S.clear){S.clear=true;allClear=true}}   // 깃발은 ensureStage에서 새 지형에 맞게 정리 · 300이 마지막   // 다음 스테이지로 가면 깃발 자동 제거
   S.squads.forEach(q=>{if(!sumc(q.comp))q.placed=false});
@@ -1541,7 +1734,7 @@ function showResult(win,why){
     <div class="stars">${[1,2,3].map(i=>`<span class="${i<=stars?'on':''}">★</span>`).join('')}</div>
     <p>출전 ${dep}명 중 <b>${surv}명</b> 생존 (${Math.round(ratio*100)}%)</p>
     <p class="muted">쓰러진 병사: ${lostTxt}<br>(쓰러진 병사도 다음 전투에 모두 복귀합니다)</p>
-    <p class="reward">+${reward}원</p>${detail?`<div class="muted">${detail}</div>`:''}
+    <p class="reward">+${reward}원</p>${detail?`<div class="muted">${detail}</div>`:''}${evTxt?`<div class="muted">${evTxt}</div>`:''}
     <div class="legend">★★★ 70% 이상 생존 · ★★ 40% 이상 · ★ 승리</div>
     ${mvp&&mvp.dmg?`<div class="box" style="margin-top:10px">🏅 <b>MVP: 분대 ${mvp.label}</b> <span class="muted">· 준 피해 ${Math.round(mvp.dmg)} · 처치 ${mvp.kills||0}</span></div>`:''}
     ${rankUp?`<div class="box rankup" style="border-color:${rk1.color}"><div style="font-size:34px">${rk1.icon}</div><b style="color:${rk1.color};font-size:20px">랭크 업! ${rk1.label}</b><div class="muted" style="margin:2px 0 0">📦 부대 저장 슬롯 ${rk1.slots}개 · 👑 왕관 체력 ${rk1.crown}</div></div>`:divUp?`<div class="box">⬆ <b style="color:${rk1.color}">${rk1.icon} ${rk1.label}</b> 승급!</div>`:''}
@@ -1935,7 +2128,7 @@ function panelShop(){
     <div class="buy"><div class="own">${S.campCells}칸</div><div class="bt"><button data-act="campsell" ${S.campCells>=CAMP_PACK?'':'disabled'}>−5</button><button data-act="campbuy" data-n="1" ${S.money>=CAMP_PRICE?'':'disabled'}>+5칸</button><button data-act="campbuy" data-n="5" ${S.money>=CAMP_PRICE?'':'disabled'}>+25칸</button></div></div></div>
     ${joinChk()}`;
   if(PV)return h+pvpShopInfo();
-  h+=`<div class="box"><b>적군 정보 · 스테이지 ${S.stage}</b> <span class="muted">(${sumc(F.ecomp)}명 · 우리 ${sumc(S.army)}명)</span>${compChips(F.ecomp,RED)}<div class="muted" style="margin:4px 0 0">이 스테이지 적군은 스테이지를 시작할 때 가진 병력·돈에 맞춰 너무 쉽거나 어렵지 않게 짜였고, 다시 도전해도 바뀌지 않아요.</div>
+  h+=evtBox()+`<div class="box"><b>적군 정보 · 스테이지 ${S.stage}</b> <span class="muted">(${sumc(F.ecomp)}명 · 우리 ${sumc(S.army)}명)</span>${compChips(F.ecomp,RED)}<div class="muted" style="margin:4px 0 0">이 스테이지 적군은 스테이지를 시작할 때 가진 병력·돈에 맞춰 너무 쉽거나 어렵지 않게 짜였고, 다시 도전해도 바뀌지 않아요.</div>
     <div class="muted" style="margin:6px 0 0">지형: ${terrainList()}<br>보상: ★ ${base}원 · ★★ ${Math.round(base*1.5)}원 · ★★★ ${base*2}원<br>패배해도: ${Math.round(base*0.3)}원 + 쓰러뜨린 적 가치의 10% + 연패 보너스 (최대 ${Math.round(base*0.8)}원)</div></div>
     <div class="legend"><i style="background:${TCOL[1]}"></i>호수: 통과 불가, 원거리 공격은 넘어감 &nbsp;<i style="background:${TCOL[2]}"></i>벽: 통과·공격 불가 (닌자는 넘음)<br>
     <i style="background:${TCOL[3]}"></i>성: 통과·관통 공격 불가, 공격해 함락 가능 &nbsp;<i style="background:${TCOL[4]}"></i>숲: 궁수·투척기 공격 불가/숲 안 유닛도 조준 불가<br>
@@ -1952,6 +2145,7 @@ function panelSquads(){
   const pool=poolCounts();
   let h=`<h2>② 편성 · 배치</h2>
   <div class="row"><button data-act="mode" data-v="squad" class="${editMode==='squad'?'on':''}">분대 배치</button>${campUnlocked()||S.campCells?`<button data-act="mode" data-v="camp" class="${editMode==='camp'?'on':''}">진 치기 (${S.campCells}칸)</button>`:`<button disabled title="스테이지 ${CAMP_UNLOCK}에서 잠금 해제">🔒 진 치기 (스테이지 ${CAMP_UNLOCK})</button>`}</div>`;
+  h+=undoRow()+evtBox();
   if(editMode==='camp')return h+panelCamps()+navSquads();
   h+=`<div class="box quick"><b>⚡ 빠른 준비</b>
     <button class="primary" data-act="quick" ${sumc(S.army)?'':'disabled'}>⚡ 원클릭 자동 준비 (편성 + 진 + 배치)</button>
@@ -1963,20 +2157,31 @@ function panelSquads(){
   ${presetBox()}
   <h3>미편성 병사</h3>${compChips(pool,'#7f8ea2')}<h3>분대 목록</h3>`;
   S.squads.forEach((q,i)=>{const fm=formation(q.comp,q.cols,1);
-    h+=`<div class="sq ${i===selSquad?'sel':''}" data-act="sel" data-i="${i}"><b>분대 ${i+1}</b> · ${fm.n}명${fm.n?` · 가로 ${fm.c}×세로 ${fm.r}`:''} · ${!fm.n?'<span class="muted">비어 있음</span>':q.placed?'<span class="ok">배치됨</span>':'<span class="warn">미배치</span>'}</div>`});
+    h+=`<div class="sq ${i===selSquad||selSet.has(i)?'sel':''}" data-act="sel" data-i="${i}"><b>분대 ${i+1}</b> · ${fm.n}명${fm.n?` · 가로 ${fm.c}×세로 ${fm.r}`:''} · ${!fm.n?'<span class="muted">비어 있음</span>':q.placed?'<span class="ok">배치됨</span>':'<span class="warn">미배치</span>'}</div>`});
+  const gi=selIds();
+  if(gi.length>1)h+=`<div class="box"><b>고른 분대 ${gi.length}개</b> <span class="muted">(분대 ${gi.map(i=>i+1).join(', ')})</span>
+    <div class="row"><button data-act="gfront" title="가장 앞선 분대에 맞춰 적 쪽 끝을 나란히">⇥ 앞줄 맞추기</button><button data-act="gspread" title="위아래 순서 그대로 전쟁터 높이에 같은 간격으로">↕ 위아래 고르게</button><button data-act="rotate" title="대형 가로↔세로 (R)">↻ 대형 돌리기</button></div>
+    <div class="row"><button data-act="gmerge" title="고른 분대를 분대 ${selSquad+1} 하나로 합칩니다">⊕ 하나로 합치기</button><button data-act="gunplace">배치 해제</button><button data-act="gclear">고르기 풀기 (Esc)</button></div>
+    <div class="muted" style="margin:2px 0 0">고른 분대 중 하나를 끌면 함께 움직여요. 방향키로도 옮길 수 있어요.</div></div>`;
   const q=S.squads[selSquad];
   if(q){const fm=formation(q.comp,q.cols,1);
     h+=`<div class="box"><b>분대 ${selSquad+1} 편성</b>`;
     const owned=ORDER.filter(t=>S.army[t]>0);
     if(!owned.length)h+=`<div class="muted">보유한 병사가 없습니다. ① 모집에서 구매하세요.</div>`;
+    if(owned.length)h+=`<div class="row"><button data-act="fillall" title="미편성 병사를 모두 이 분대에">⤓ 남은 병사 전부</button><button data-act="empty" title="이 분대 병사를 모두 미편성으로">⤒ 비우기</button>${fm.n?`<button data-act="dup" title="미편성 병사로 같은 편성의 분대를 하나 더 (명령·깃발도 복사)">⧉ 같은 편성 하나 더</button>`:''}</div>`;
     for(const t of owned)h+=`<div class="trow">${iconSVG(t,BLUE,20)}<span class="n">${TYPES[t].name}</span><button data-act="rem" data-t="${t}" data-n="5">−5</button><button data-act="rem" data-t="${t}" data-n="1">−</button><input class="c" type="number" inputmode="numeric" min="0" max="${q.comp[t]+pool[t]}" value="${q.comp[t]}" data-act="setc" data-t="${t}" title="숫자를 직접 입력해도 돼요 (최대 ${q.comp[t]+pool[t]})"><button data-act="add" data-t="${t}" data-n="1">+</button><button data-act="add" data-t="${t}" data-n="999">전부</button><span class="p">남음 ${pool[t]}</span></div>`;
     if(fm.n){h+=`<label class="lb">대형 — <span id="colsLbl">가로 ${fm.c} × 세로 ${fm.r}</span></label><input type="range" min="1" max="${fm.n}" value="${clamp(q.cols,1,fm.n)}" data-act="cols">
-      <div class="row"><button data-act="preset" data-v="line" title="옆으로 길게 늘어선 방어선">▮ 전열형</button><button data-act="preset" data-v="square" title="정사각형 덩어리">■ 방진형</button><button data-act="preset" data-v="column" title="앞뒤로 긴 돌파 대형">▬ 종대형</button><span style="flex:1"></span><button data-act="unplace">배치 해제</button></div>
+      <div class="row"><button data-act="preset" data-v="line" title="옆으로 길게 늘어선 방어선">▮ 전열형</button><button data-act="preset" data-v="square" title="정사각형 덩어리">■ 방진형</button><button data-act="preset" data-v="column" title="앞뒤로 긴 돌파 대형">▬ 종대형</button><button data-act="rotate" title="가로↔세로 돌리기 (R)">↻</button><span style="flex:1"></span><button data-act="unplace">배치 해제</button></div>
       ${fm.n>1?`<div class="row"><button data-act="split" title="병종마다 절반씩 떼어 새 분대를 만들고 바로 옆에 배치합니다 (명령·깃발도 그대로)">✂ 반으로 나누기</button></div>`:''}`}
     h+=`</div>`}
-  h+=`<p class="muted">파란 구역이나 우리 진(연한 파랑) 위를 클릭하면 선택한 분대가 그 자리에 배치되고, 분대를 끌어서 옮길 수 있어요. 빨간 구역은 적의 배치입니다.</p>`;
+  h+=`<p class="muted">파란 구역이나 우리 진(연한 파랑) 위를 클릭하면 선택한 분대가 그 자리에 배치되고, 분대를 끌어서 옮길 수 있어요. 빨간 구역은 적의 배치입니다. 분대(적 분대도) 위에 마우스를 올리면 구성이 보여요.</p>${keysHelp()}`;
   return h+navSquads();
 }
+function keysHelp(){return `<details class="keys"><summary>⌨ 직접 배치 단축키</summary><div class="muted">
+  <b>Ctrl+클릭</b> 분대 여러 개 고르기 · <b>Ctrl+빈 곳 끌기</b> 네모 안 분대 고르기 · <b>Ctrl+A</b> 모두 고르기 · <b>Esc</b> 고르기 풀기<br>
+  고른 분대 <b>끌기</b> 함께 이동 · <b>Shift+끌기</b> 모든 분대 이동 · <b>방향키</b> 1칸 이동 (Shift 5칸)<br>
+  <b>R</b> 대형 가로↔세로 · <b>Delete</b> 배치 해제 · <b>숫자키 1~9, 0</b> 분대 1~10 고르기<br>
+  <b>Ctrl+Z</b> 되돌리기 · <b>Ctrl+Y</b> 다시 하기 · ③ 작전에서 여러 분대를 고르고 깃발을 꽂으면 대형을 유지한 채 함께 이동</div></details>`}
 function navSquads(){return `<div class="row"><button data-act="step" data-v="1">← 모집</button><span style="flex:1"></span><button class="primary" data-act="step" data-v="3">작전 짜기 →</button></div>`}
 function panelCamps(){
   const pool=campPool();
@@ -1999,30 +2204,32 @@ const PRIO=()=>[['none','가장 가까운 적'],...ORDER.map(t=>[t,SYM[t]+' '+TY
 function panelPlan(){
   const act=S.squads.map((q,i)=>({q,i})).filter(o=>o.q.placed&&sumc(o.q.comp)>0);
   if(!act.some(o=>o.i===selSquad)&&act.length)selSquad=act[0].i;
-  let h=`<h2>③ 작전</h2><p class="muted">분대를 고르고 전쟁터를 클릭해 <b>깃발</b>을 꽂으세요. 분대는 가장 가까운 깃발부터 차례로 이동합니다. 깃발을 다시 클릭하거나 우클릭하면 제거됩니다. 마우스 휠로 확대해서 정밀하게 꽂을 수 있어요.<br>탐지 거리 안에 적이 들어오면 이동보다 전투가 우선입니다.</p>
+  let h=`<h2>③ 작전</h2>${undoRow()}${evtBox()}<p class="muted">분대를 고르고 전쟁터를 클릭해 <b>깃발</b>을 꽂으세요. 분대는 가장 가까운 깃발부터 차례로 이동합니다. 깃발을 다시 클릭하거나 우클릭하면 제거됩니다. 마우스 휠로 확대해서 정밀하게 꽂을 수 있어요.<br>탐지 거리 안에 적이 들어오면 이동보다 전투가 우선입니다.</p>
    <div class="box quick"><button class="primary" data-act="autoplan">🧠 자동 작전 (모든 분대)</button><div class="muted" style="margin:2px 0 0">적 구성을 보고 분대마다 우선 공격 대상을 정하고(궁수→적 궁수·기병, 기병→적 궁수·투척기, 투척기→밀집한 보병), 닌자는 벽을 넘어 적 후방으로 보내요. 나머지는 흩어지지 않고 다 함께 돌격합니다. 그다음 깃발을 더 꽂아 직접 고칠 수 있어요.</div></div>`;
   for(const {q,i} of act){const pn=PRIO().find(p=>p[0]===q.priority)[1];
-    h+=`<div class="sq ${i===selSquad?'sel':''}" data-act="sel" data-i="${i}"><b>분대 ${i+1}</b> · ${sumc(q.comp)}명 · 🚩${q.flags.length} · 우선: ${pn} · ${q.after==='hold'?'대기':q.after==='counter'?'반격':'돌격'}<div style="margin-top:3px">${compChips(q.comp,BLUE)}</div></div>`}
+    h+=`<div class="sq ${i===selSquad||selSet.has(i)?'sel':''}" data-act="sel" data-i="${i}"><b>분대 ${i+1}</b> · ${sumc(q.comp)}명 · 🚩${q.flags.length} · 우선: ${pn} · ${q.after==='hold'?'대기':q.after==='counter'?'반격':'돌격'}<div style="margin-top:3px">${compChips(q.comp,BLUE)}</div></div>`}
   const q=S.squads[selSquad];
   if(q&&q.placed){
-    h+=`<div class="box"><b>분대 ${selSquad+1} 명령</b>
+    const gi=selIds().filter(i=>S.squads[i].placed&&sumc(S.squads[i].comp));
+    h+=`<div class="box"><b>${gi.length>1?`고른 분대 ${gi.length}개 명령</b> <span class="muted">(분대 ${gi.map(i=>i+1).join(', ')} — 함께 바뀜. 깃발을 꽂으면 대형을 유지한 채 함께 이동)</span>`:`분대 ${selSquad+1} 명령</b>`}
      <label class="lb">우선 공격 대상</label><select data-act="prio">${PRIO().map(p=>`<option value="${p[0]}" ${q.priority===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select>
      ${q.priority==='crown'?'<div class="muted" style="margin:2px 0 0">👑 탐지 거리 안에 적 왕관이 보이면 왕관부터 공격하고, 깃발 도착 후 "돌격"이면 적 왕관으로 곧장 향해요 (가는 길에 가까이 온 적과는 싸워요).</div>':''}
      <label class="lb">깃발 도착 후</label><select data-act="after"><option value="charge" ${q.after!=='hold'&&q.after!=='counter'?'selected':''}>돌격 — 가장 가까운 적에게</option><option value="hold" ${q.after==='hold'?'selected':''}>대기 — 그 자리에서 방어</option><option value="counter" ${q.after==='counter'?'selected':''}>반격 — 지키다가 적이 크게 줄면 돌격</option></select>${q.after==='counter'?'<div class="muted" style="margin:2px 0 0">🛡→⚔ 그 자리를 지키다가, 적이 20% 이하로 줄고 우리가 3배 넘게 많아지면(또는 40초 남았을 때 우리가 더 많으면) 돌격해요.</div>':''}
      <div class="row" style="margin-top:8px"><button data-act="clearflags">깃발 모두 제거</button></div></div>`}
-  h+=`<div class="row"><button data-act="range" class="${showRange?'on':''}">적 원거리 사거리 보기</button></div>
+  h+=`<div class="row"><button data-act="range" class="${showRange?'on':''}">적 원거리 사거리 보기</button></div>${keysHelp()}
    <div class="muted">적군은 공격 개시 순간 우리 배치를 보고 스스로 작전을 짭니다.</div>
+   ${skillsOn()?`<div class="muted">⚔ 전투 중 지휘관 기술 🏹 화살비 · 📯 돌격 나팔 · 🛡 방패벽을 한 번씩 쓸 수 있어요 (Q·W·E)${S.stage>=ENEMY_SKILL_FROM?'<br>⚠ 이 스테이지부터 적 지휘관도 우리가 뭉친 곳에 화살비를 쏩니다 (3초 전 경고)':''}</div>`:''}
    <button class="primary big" data-act="attack">⚔ 공격 개시!</button>
    <div class="row"><button data-act="step" data-v="2">← 편성·배치</button></div>`;
   return h;
 }
 function panelBattle(){
   // 조작 버튼을 위에 둠: 아래 전황 상자는 병종이 줄면 높이가 바뀌어 버튼이 움직이므로
-  return `<h2>④ 전투</h2>
+  return `<h2>④ 전투</h2>${B&&B.ev?evtBox():''}
   <div class="row">속도 ${[1,2,4,8].map(v=>`<button data-act="spd" data-v="${v}" class="${B&&B.speed===v&&!B.skip?'on':''}">${v}x</button>`).join('')}
    <button data-act="pause">${B&&B.paused?'▶ 계속':'⏸ 일시정지'}</button></div>
   <div class="row"><button data-act="skip" class="${B&&B.skip?'on':''}" title="남은 전투를 최대한 빠르게 끝까지 진행합니다 (결과는 똑같아요)">⏭ 끝까지 빨리</button></div>
-  <div id="bstats">${battleStats()}</div>
+  ${skillBox()}<div id="bstats">${battleStats()}</div>
   <div class="row" style="margin-top:14px"><button class="danger" data-act="surrender">항복</button></div>`;
 }
 function battleStats(){
@@ -2053,9 +2260,22 @@ function goTo(n){
   if(n===4){if(S.step!==3){S.step=3;renderPanel()}guardedStart();return}   // 4. 전투 = 공격 개시
   S.step=n;save();renderPanel();
 }
-function act(a,ds){
+function act(a,ds,ev){
   const q=S.squads[selSquad];touched=true;
+  if(['sqn','autoform','smartform','quick','quickgo','pload','split','unplaceall'].includes(a))selSet.clear();
   switch(a){
+    case 'sk':useSkill(ds.v);return;
+    case 'undo':undoDo(false);return;
+    case 'redo':undoDo(true);return;
+    case 'gfront':groupFront();break;
+    case 'gspread':groupSpread();break;
+    case 'gmerge':groupMerge();break;
+    case 'gunplace':selIds().forEach(i=>S.squads[i].placed=false);selSet.clear();break;
+    case 'gclear':selSet.clear();break;
+    case 'rotate':rotateSel();break;
+    case 'dup':dupSquad(selSquad);break;
+    case 'fillall':{if(!q)break;const pool=poolCounts(),was=sumc(q.comp);let k=0;ORDER.forEach(t=>{if(pool[t]>0){q.comp[t]+=pool[t];k+=pool[t]}});if(!k){toast('남은(미편성) 병사가 없어요');break}if(!was)q.cols=autoCols(sumc(q.comp));afterFormChange(q);break}
+    case 'empty':if(q){q.comp=zero();afterFormChange(q)}break;
     case 'buy':{const t=ds.t,n=ds.n==='max'?1e9:+ds.n;let k=0;if(!isUnlocked(t)){toast(`${TYPES[t].name}은(는) 스테이지 ${unlockAt(t)}에서 해제돼요`);break}while(k<n&&S.money>=TYPES[t].cost){S.money-=TYPES[t].cost;S.army[t]++;k++}
       if(k&&S.autoJoin){const ids=enlist(t,k);if(ids.length)toast(`${TYPES[t].name} ${k}명 → 분대 ${ids.join(', ')}에 편입`)}break}
     case 'quick':quickReady();break;
@@ -2081,12 +2301,12 @@ function act(a,ds){
     case 'autoform':autoForm();if(S.squads.some(s=>sumc(s.comp)&&!s.placed))toast('일부 분대는 공간이 부족해 배치되지 못했습니다');break;
     case 'autoplace':autoDeploy(S.squads,0,false);if(S.squads.some(s=>sumc(s.comp)&&!s.placed))toast('일부 분대는 배치할 공간이 없습니다. 대형을 바꿔보세요');break;
     case 'unplaceall':S.squads.forEach(s=>s.placed=false);break;
-    case 'sel':selSquad=+ds.i;break;
+    case 'sel':if(ev&&(ev.ctrlKey||ev.metaKey))toggleSel(+ds.i);else{selSquad=+ds.i;selSet.clear()}break;
     case 'add':{const k=Math.min(+ds.n,poolCounts()[ds.t]);if(k>0){const was=sumc(q.comp);q.comp[ds.t]+=k;if(!was)q.cols=autoCols(sumc(q.comp));afterFormChange(q)}break}
     case 'rem':{const k=Math.min(+ds.n,q.comp[ds.t]);if(k>0){q.comp[ds.t]-=k;afterFormChange(q)}break}
     case 'unplace':q.placed=false;break;
     case 'split':splitSquad(selSquad);break;
-    case 'clearflags':q.flags=[];break;
+    case 'clearflags':selIds().forEach(i=>S.squads[i].flags=[]);break;
     case 'range':showRange=!showRange;break;
     case 'attack':guardedStart();return;
     case 'pvpquit':ask('PvP를 그만두고 나갈까요?<br>(전투 전이라 기록은 남지 않아요)','나가기').then(ok=>{if(ok)endPvp()});return;
@@ -2098,18 +2318,18 @@ function act(a,ds){
   }
   save();renderPanel();
 }
-$('#panel').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled||b.tagName==='INPUT'||b.tagName==='SELECT')return;act(b.dataset.act,b.dataset)});
+$('#panel').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled||b.tagName==='INPUT'||b.tagName==='SELECT')return;act(b.dataset.act,b.dataset,e)});
 $('#panel').addEventListener('input',e=>{const el=e.target;
   if(el.dataset.act==='ccols'){const c=S.camps[selCamp];c.cols=+el.value;const d=campDims(c);$('#ccolsLbl').textContent=`가로 ${d.c} × 세로 ${d.r}`;
-    if(c.placed&&!relocateCamp(c,selCamp))toast('이 모양으로는 진을 칠 수 없는 위치입니다');afterCampChange();save();return}
+    if(c.placed&&!relocateCamp(c,selCamp))toast('이 모양으로는 진을 칠 수 없는 위치입니다');afterCampChange();UNDO.key='ccols';save();return}
   if(el.dataset.act!=='cols')return;const q=S.squads[selSquad];q.cols=+el.value;
-  const fm=formation(q.comp,q.cols,1);$('#colsLbl').textContent=`가로 ${fm.c} × 세로 ${fm.r}`;if(q.placed&&!relocateNear(q,selSquad))toast('이 대형은 배치 구역에 들어가지 않습니다');save()});
+  const fm=formation(q.comp,q.cols,1);$('#colsLbl').textContent=`가로 ${fm.c} × 세로 ${fm.r}`;if(q.placed&&!relocateNear(q,selSquad))toast('이 대형은 배치 구역에 들어가지 않습니다');UNDO.key='cols'+selSquad;save()});
 $('#panel').addEventListener('change',e=>{const el=e.target,q=S.squads[selSquad];
   if(el.dataset.act==='autojoin'){touched=true;S.autoJoin=el.checked;save();renderPanel();return}
   if(!q)return;
   if(el.dataset.act==='setc'){touched=true;const t=el.dataset.t,mx=q.comp[t]+poolCounts()[t],v=clamp(Math.round(+el.value||0),0,mx),was=sumc(q.comp);
     q.comp[t]=v;if(!was&&v)q.cols=autoCols(sumc(q.comp));afterFormChange(q);save();renderPanel();return}
-  if(el.dataset.act==='prio')q.priority=el.value;else if(el.dataset.act==='after')q.after=el.value;else{if(el.dataset.act==='cols'||el.dataset.act==='ccols')renderPanel();return}save();renderPanel()});
+  if(el.dataset.act==='prio')selIds().forEach(i=>S.squads[i].priority=el.value);else if(el.dataset.act==='after')selIds().forEach(i=>S.squads[i].after=el.value);else{if(el.dataset.act==='cols'||el.dataset.act==='ccols')renderPanel();return}save();renderPanel()});
 $('#steps').addEventListener('click',e=>{const b=e.target.closest('[data-step]');if(b&&!(S.step===4&&B))goTo(+b.dataset.step)});
 $('#resetBtn').onclick=async()=>{if(await ask('처음부터 새 게임을 시작할까요?<br>지금까지의 진행 상황이 사라집니다.','새 게임 시작')){touched=true;PV=null;newGame();B=null;drag=null;$('#modal').classList.add('hidden');ensureStage();renderPanel()}};
 $('#exportBtn').onclick=exportSave;
@@ -2173,10 +2393,11 @@ function hitSquad(p){for(let i=S.squads.length-1;i>=0;i--){const q=S.squads[i];i
 let pan=null,spaceDown=false;
 function removeFlagNear(p){const thr=Math.max(0.8,12/L.cell);
   for(const q of S.squads){const k=q.flags.findIndex(f=>Math.hypot(f.x-p.x,f.y-p.y)<thr);if(k>=0){q.flags.splice(k,1);save();renderPanel();return true}}return false}
-function setCursor(){cv.style.cursor=pan&&pan.moved?'grabbing':spaceDown?'grab':S.step===2?'pointer':S.step===3?'crosshair':V.zoom>1?'grab':'default'}
+function setCursor(){cv.style.cursor=S&&S.step===4&&B&&B.aim?'crosshair':pan&&pan.moved?'grabbing':spaceDown?'grab':S.step===2?'pointer':S.step===3?'crosshair':V.zoom>1?'grab':'default'}
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();setZoom(V.zoom*Math.pow(1.0015,-e.deltaY),e.clientX-r.left,e.clientY-r.top);setCursor()},{passive:false});
 cv.addEventListener('mousedown',e=>{
   if(!F)return;const p=toWorld(e);if(S.step===2||S.step===3)touched=true;
+  if(S.step===4&&B&&B.aim&&!B.over){e.preventDefault();if(e.button===0)useSkill(B.aim,p.x,p.y);else{B.aim=null;setCursor();renderPanel()}return}   // 🏹 화살비 조준
   // 화면 이동: 휠클릭·우클릭 드래그, 스페이스+드래그, (모집·전투 단계에선) 왼쪽 드래그
   if(e.button===1||e.button===2||spaceDown||(e.button===0&&(S.step===1||S.step===4))){
     e.preventDefault();pan={sx:e.clientX,sy:e.clientY,wx:V.wx,wy:V.wy,moved:false,btn:e.button,p};return}
@@ -2190,7 +2411,11 @@ cv.addEventListener('mousedown',e=>{
   }
   if(S.step===2&&e.button===0){
     const i=hitSquad(p);
-    if(i>=0&&e.shiftKey){drag={kind:'all',sx:p.x,sy:p.y,orig:S.squads.map(q=>({x:q.x,y:q.y})),valid:true};return}   // Shift+드래그: 전체 이동
+    if(e.ctrlKey||e.metaKey){if(i>=0&&sumc(S.squads[i].comp)){toggleSel(i);renderPanel()}else drag={kind:'box',x0:p.x,y0:p.y,x1:p.x,y1:p.y};return}   // Ctrl: 여러 분대 고르기
+    const orig=S.squads.map(q=>({x:q.x,y:q.y}));
+    if(i>=0&&e.shiftKey){drag={kind:'all',ids:S.squads.map((q,j)=>j),sx:p.x,sy:p.y,orig,valid:true};return}   // Shift+드래그: 전체 이동
+    if(i>=0&&selSet.size>1&&selSet.has(i)){selSquad=i;drag={kind:'all',ids:[...selSet].filter(j=>j<S.squads.length),sx:p.x,sy:p.y,orig,valid:true};renderPanel();return}   // 고른 분대 함께 이동
+    selSet.clear();
     if(i>=0){selSquad=i;const q=S.squads[i];drag={kind:'squad',i,offx:p.x-q.x,offy:p.y-q.y,ox:q.x,oy:q.y,was:true,valid:true};renderPanel();return}
     const q=S.squads[selSquad];if(!q||!sumc(q.comp)){toast('먼저 병사가 편성된 분대를 선택하세요');return}
     const fm=formation(q.comp,q.cols,1);const ox=q.x,oy=q.y,was=q.placed;
@@ -2199,11 +2424,16 @@ cv.addEventListener('mousedown',e=>{
   }else if(S.step===3){
     const thr=Math.max(0.8,12/L.cell);
     if(e.button!==0)return;
-    const i=hitSquad(p);if(i>=0&&i!==selSquad&&sumc(S.squads[i].comp)){selSquad=i;renderPanel();return}
+    const i=hitSquad(p);
+    if(e.ctrlKey||e.metaKey){if(i>=0&&sumc(S.squads[i].comp)){toggleSel(i);renderPanel()}else drag={kind:'box',x0:p.x,y0:p.y,x1:p.x,y1:p.y};return}
+    if(i>=0&&i!==selSquad&&sumc(S.squads[i].comp)){selSquad=i;selSet.clear();renderPanel();return}
     const q=S.squads[selSquad];if(!q||!q.placed)return;
     if(p.x<0||p.y<0||p.x>F.cols||p.y>F.rows)return;
+    const ids=selIds().filter(j=>S.squads[j].placed&&sumc(S.squads[j].comp));
     const k=q.flags.findIndex(f=>Math.hypot(f.x-p.x,f.y-p.y)<thr);
-    if(k>=0)q.flags.splice(k,1);else if(q.flags.length<12)q.flags.push({x:p.x,y:p.y});else toast('깃발은 분대당 12개까지');
+    if(k>=0){const f=q.flags[k];q.flags.splice(k,1);   // 깃발 지우기 (여러 분대면 대형 맞춰 꽂힌 짝 깃발도)
+      for(const j of ids){if(j===selSquad)continue;const g=groupFlagPos(j,f),qq=S.squads[j],kk=qq.flags.findIndex(h=>Math.hypot(h.x-g.x,h.y-g.y)<thr+0.6);if(kk>=0)qq.flags.splice(kk,1)}}
+    else{let full=0;for(const j of ids){const qq=S.squads[j];if(qq.flags.length<12)qq.flags.push(groupFlagPos(j,p));else full++}if(full)toast('깃발은 분대당 12개까지')}
     save();renderPanel();
   }
 });
@@ -2212,9 +2442,10 @@ window.addEventListener('mousemove',e=>{if(!F)return;
     if(pan.moved){V.wx=pan.wx-dx/L.cell;V.wy=pan.wy-dy/L.cell;applyView();setCursor()}return}
   const p=toWorld(e);hover=p;
   if(drag&&drag.kind==='camp'){const c=S.camps[drag.i];c.x=Math.floor(p.x)-drag.offx;c.y=Math.floor(p.y)-drag.offy;drag.valid=validCamp(c,c.x,c.y,0,drag.i);return}
+  if(drag&&drag.kind==='box'){drag.x1=p.x;drag.y1=p.y;return}
   if(drag&&drag.kind==='all'){const dx=snap(p.x-drag.sx),dy=snap(p.y-drag.sy);
-    S.squads.forEach((q,i)=>{q.x=drag.orig[i].x+dx;q.y=drag.orig[i].y+dy});
-    drag.valid=S.squads.every((q,i)=>!q.placed||!sumc(q.comp)||validPlace(q,q.x,q.y,0,i));return}
+    drag.ids.forEach(i=>{const q=S.squads[i];q.x=drag.orig[i].x+dx;q.y=drag.orig[i].y+dy});
+    drag.valid=drag.ids.every(i=>{const q=S.squads[i];return !q.placed||!sumc(q.comp)||validPlace(q,q.x,q.y,0,i)});return}
   if(drag){const q=S.squads[drag.i],fm=formation(q.comp,q.cols,1);q.x=clampX(snap(p.x-drag.offx),fm.w);q.y=clampY(snap(p.y-drag.offy),fm.h);drag.valid=validPlace(q,q.x,q.y,0,drag.i)}});
 window.addEventListener('mouseup',()=>{
   if(pan){const pp=pan;pan=null;if(!pp.moved&&pp.btn===2&&S.step===3)removeFlagNear(pp.p);setCursor();return}
@@ -2222,8 +2453,12 @@ window.addEventListener('mouseup',()=>{
   if(drag.kind==='camp'){const c=S.camps[drag.i];
     if(!drag.valid){if(drag.was){c.x=drag.ox;c.y=drag.oy}else c.placed=false;toast('진을 칠 수 없는 위치입니다 (초록 점선 구역의 풀밭, 적 진에서 5칸 이상)')}
     drag=null;afterCampChange();save();renderPanel();return}
+  if(drag.kind==='box'){const d=drag;drag=null;const x0=Math.min(d.x0,d.x1),x1=Math.max(d.x0,d.x1),y0=Math.min(d.y0,d.y1),y1=Math.max(d.y0,d.y1);
+    const ids=S.squads.map((q,i)=>i).filter(i=>{const q=S.squads[i];if(!q.placed||!sumc(q.comp))return false;const fm=formation(q.comp,q.cols,1);return q.x<x1&&q.x+fm.w>x0&&q.y<y1&&q.y+fm.h>y0});
+    if(ids.length>1){selSet=new Set(ids);selSquad=ids[0]}else if(ids.length===1){selSet.clear();selSquad=ids[0]}
+    renderPanel();return}
   if(drag.kind==='all'){
-    if(!drag.valid){S.squads.forEach((q,i)=>{q.x=drag.orig[i].x;q.y=drag.orig[i].y});toast('그 위치로는 모든 분대를 함께 옮길 수 없습니다 (배치 구역·장애물 확인)')}
+    if(!drag.valid){drag.ids.forEach(i=>{const q=S.squads[i];q.x=drag.orig[i].x;q.y=drag.orig[i].y});toast('그 위치로는 고른 분대를 함께 옮길 수 없습니다 (배치 구역·장애물 확인)')}
     drag=null;save();renderPanel();return}
   const q=S.squads[drag.i];
   if(!drag.valid){const p=findNear(q,drag.i,3);   // 살짝 겹친 정도면 가장 가까운 빈자리로 옮겨 줌
@@ -2231,6 +2466,33 @@ window.addEventListener('mouseup',()=>{
     else{if(drag.was){q.x=drag.ox;q.y=drag.oy}else q.placed=false;toast('배치할 수 없는 위치입니다 (파란 구역 안, 장애물·다른 분대와 겹치지 않게)')}}
   drag=null;save();renderPanel()});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('mouseleave',()=>{hover=null});
+// 전투 중 지휘관 기술 단축키 Q W E, Esc: 조준 취소
+window.addEventListener('keydown',e=>{
+  if(!(S&&S.step===4&&B&&!B.over&&B.sk)||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
+  const id=Object.keys(SKILLS).find(k=>SKILLS[k].code===e.code);
+  if(id){e.preventDefault();useSkill(id);return}
+  if(e.key==='Escape'&&B.aim){B.aim=null;setCursor();renderPanel()}
+});
+// 편성·배치·작전 단축키
+window.addEventListener('keydown',e=>{
+  if(!F||B||!S||titleShown()||!(S.step===2||S.step===3))return;
+  if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
+  if(!$('#dlg').classList.contains('hidden')||!$('#modal').classList.contains('hidden'))return;
+  const k=e.key,ctrl=e.ctrlKey||e.metaKey;
+  if(ctrl&&e.code==='KeyZ'){e.preventDefault();undoDo(e.shiftKey);return}
+  if(ctrl&&e.code==='KeyY'){e.preventDefault();undoDo(true);return}
+  if(ctrl&&e.code==='KeyA'){e.preventDefault();const ids=S.squads.map((q,i)=>i).filter(i=>S.squads[i].placed&&sumc(S.squads[i].comp));
+    if(ids.length>1){selSet=new Set(ids);if(!selSet.has(selSquad))selSquad=ids[0]}renderPanel();return}
+  if(ctrl||e.altKey)return;
+  if(k==='Escape'){if(selSet.size){selSet.clear();renderPanel()}return}
+  if(/^[0-9]$/.test(k)){const i=k==='0'?9:+k-1,q=S.squads[i];if(q&&(S.step===2||q.placed&&sumc(q.comp))){selSquad=i;selSet.clear();renderPanel()}return}
+  if(S.step!==2||editMode!=='squad'||drag)return;
+  if(k.startsWith('Arrow')){e.preventDefault();const s=e.shiftKey?5:1;nudge(k==='ArrowLeft'?-s:k==='ArrowRight'?s:0,k==='ArrowUp'?-s:k==='ArrowDown'?s:0);return}
+  if(e.code==='KeyR'){touched=true;rotateSel();save();renderPanel();return}
+  if(k==='Delete'||k==='Backspace'){e.preventDefault();touched=true;selIds().forEach(i=>S.squads[i].placed=false);selSet.clear();save();renderPanel();return}
+});
 window.addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();if(!spaceDown){spaceDown=true;setCursor()}}
   else if(e.code==='Space'&&document.activeElement.tagName==='BUTTON'){document.activeElement.blur();e.preventDefault();spaceDown=true;setCursor()}});
 window.addEventListener('keyup',e=>{if(e.code==='Space'){spaceDown=false;setCursor()}});
@@ -2383,7 +2645,12 @@ const GUIDE=[
   ['🏆 랭크 · 보상',`<ul class="gl"><li>도달한 <b>스테이지</b>로 랭크가 정해져요 (스테이지 ${MAX_STAGE}까지): 아이언 → 브론즈 → 실버 → 골드 → 플래티넘 → 사파이어 → 에메랄드 → 루비 → 다이아 → 마스터 → 그랜드마스터 → 레전드 → 챌린저</li>
     <li>랭크가 오르면 <b>📦 부대 저장 슬롯</b>이 늘고, <b>👑 왕관 체력</b>도 커져요.</li><li>📅 매일 출석 보상, 🏅 업적 보상, 👹 10스테이지마다 보스(보상 2배)!</li>
     <li>🤺 <b>PvP</b>: 공정전(같은 예산) · 랭크전(내 부대로, 비슷한 랭크와)</li></ul>
-    <div class="muted">단축키: Tab 옆 패널 접기 · Shift+드래그 분대 한꺼번에 이동 · 마우스 휠 확대</div>`]];
+    <div class="muted">단축키: Tab 옆 패널 접기 · Shift+드래그 분대 한꺼번에 이동 · 마우스 휠 확대</div>`],
+  ['🎮 직접 지휘하기',`<ul class="gl"><li><b>직접 배치</b> — Ctrl+클릭(또는 Ctrl+빈 곳 끌기)으로 분대 여러 개를 고르고 함께 끌거나 방향키로 옮겨요. <b>앞줄 맞추기 · 위아래 고르게 · 합치기 · 같은 편성 하나 더</b> 버튼, <b>R</b> 대형 돌리기, <b>Ctrl+Z</b> 되돌리기.</li>
+    <li>분대(적 분대도) 위에 마우스를 올리면 구성이 보여요. 여러 분대를 고르고 깃발을 꽂으면 대형을 유지한 채 함께 이동해요.</li>
+    <li><b>지휘관 기술</b> (스테이지 ${SKILL_UNLOCK}부터, 전투마다 한 번씩) — 🏹 <b>화살비</b>(Q, 클릭한 곳에 큰 피해) · 📯 <b>돌격 나팔</b>(W, 8초 빠르고 강하게) · 🛡 <b>방패벽</b>(E, 8초 피해 절반)</li>
+    <li><b>전장 상황</b> (스테이지 ${EVENT_FROM}부터) — 🌫 안개 · 🌧 폭우 · 🌬 순풍 · 🌪 맞바람 · 💪 정예 적군 · 💰 보급. 어려운 상황일수록 이기면 보상이 커져요.</li>
+    <li>⚠ 스테이지 ${ENEMY_SKILL_FROM}부터는 <b>적 지휘관도 화살비</b>를 써요 (3초 전 경고 — 방패벽으로 막아 보세요).</li></ul>`]];
 function openGuide(p){
   try{localStorage.setItem(KEY+'.guide','1')}catch(e){}
   p=clamp(p|0,0,GUIDE.length-1);const last=p===GUIDE.length-1;
