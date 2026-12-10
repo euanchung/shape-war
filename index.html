@@ -56,6 +56,10 @@ button.on{background:#3b7ddd;border-color:#3b7ddd}
 .card{display:flex;gap:10px;align-items:center;padding:8px;border-radius:9px;background:#212a35;margin-bottom:7px}
 .card .info{flex:1;min-width:0}
 .card.locked{opacity:.55;background:#1a2029}
+.mgb .mh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.mgb .mh button{margin-left:auto;padding:2px 8px;font-size:12px}
+.mgb .mgr{border-top:1px solid #2c3846;margin-top:6px;padding-top:5px}.mgb .mt{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.mgb .mc{display:inline-flex;align-items:center;gap:3px;background:#18202a;border-radius:7px;padding:2px 4px;font-size:12px}
+.mgb .n{font-weight:800;min-width:18px;text-align:center}.mgb .mc button{padding:1px 7px;font-size:12px;min-width:0}.mgb svg{vertical-align:middle}.mgb.lk{color:#8a96a4}
 .nm{font-weight:700}
 .cost{color:#ffd166;font-weight:700;margin-left:4px}
 .st{font-size:11.5px;color:#9fb0c4;margin-top:2px}
@@ -244,15 +248,34 @@ const TYPES = {
 };
 // 병종 정보 객체를 모두 같은 모양(같은 속성·같은 순서)으로 맞춤. 전투 중 병사마다 u.d.speed 같은 값을 아주 많이 읽는데,
 // 병종마다 속성 구성이 다르면 JS 엔진이 느린 길로 읽어 큰 전투가 느려짐. 없는 속성은 undefined 그대로라 동작은 같음
-{const KEYS=['name','shape','cost','hp','atk','cd','range','detect','speed','size','rangedRes','ranged','charge','climb','minRange','splash','aoe','desc'];
+// ---- 합체 병사: 같은 병종 10명 → 파워(10명이 서 있던 넓이와 같은 크기, 지름 약 3.2배), 파워 10 → 슈퍼(가운데 흰 왕관), 슈퍼 10 → 울트라(금 왕관) ----
+// 체력·공격은 한 단계마다 ×11 (10명보다 조금 더), 사거리 2배. 작은 적 하나에 큰 피해를 버리지 않도록 남은 피해는 옆 적에게 이어짐
+const TIER=[{n:'',at:0},{n:'파워',at:30},{n:'슈퍼',at:70},{n:'울트라',at:130}],TMUL=11;
+// 큰 병사는 묵직해서 공격 간격이 김 (병종별·단계별). 한데 모인 큰 병사가 흩어진 10명보다 훨씬 세지 않도록 같은 병종 대결 시뮬레이션으로 맞춘 값
+let GCD={inf:2.3,tank:2.1,archer:3.3,cav:1.5,ninja:6,cat:1.7,hex:1.4},GT={inf:4.5,tank:4,archer:2,cav:4,ninja:4,cat:3.5,hex:4};
+const tk=(b,m)=>m?b+m:b;
+for(const b of ['inf','tank','archer','cav','ninja','cat','hex']){const o=TYPES[b];o.base=b;o.tier=0;
+  for(let m=1;m<4;m++){const f=TMUL**m,sz=+(o.size*Math.sqrt(10)).toFixed(2),n=Object.assign({},o,{name:TIER[m].n+' '+o.name,base:b,tier:m,cost:o.cost*10**m,hp:o.hp*f,atk:o.atk*f,size:sz,detect:o.detect*2,
+      desc:`${o.name} ${10**m}명을 합친 병사 · 체력·공격 ×${f.toLocaleString()} · 사거리 2배${m>1?` · ${m===2?'흰':'금'} 왕관`:''}`});
+    if(o.ranged){n.range=Math.min(20,o.range*2);n.detect=Math.max(n.detect,n.range+3)}   // 투척기는 20까지 (멀리서 왕관만 두드리지 않게)
+    else if(o.aoe){n.aoe=+(sz*0.47+(o.aoe-o.size*0.47)*2).toFixed(2);n.range=n.aoe}
+    else n.range=+(sz*0.47+o.range*2).toFixed(2);   // 근접: 몸이 커진 만큼 + 2배
+    if(o.splash)n.splash=o.splash*1.6;if(o.minRange)n.minRange=o.minRange*2;
+    n.cd=+(o.cd*GCD[b]*GT[b]**(m-1)).toFixed(2);
+    TYPES[b+m]=n}}
+{const KEYS=['name','shape','cost','hp','atk','cd','range','detect','speed','size','rangedRes','ranged','charge','climb','minRange','splash','aoe','base','tier','desc'];
   for(const t in TYPES){const o=TYPES[t],n={};for(const k of KEYS)n[k]=o[k];TYPES[t]=n}}
 const ORDER = ['inf','tank','archer','cav','ninja','cat','hex'];
-const TBIT={};ORDER.forEach((t,i)=>TBIT[t]=1<<i);   // 병종 → 비트 (우선 대상 여러 개를 숫자 하나로)
+const ALLT=[...ORDER,...[1,2,3].flatMap(m=>ORDER.map(b=>b+m))];   // 합체 병사까지 모든 병종
+const TW={};for(const t of ALLT)TW[t]=10**TYPES[t].tier;            // 병사 몇 명 몫인지
+const TBIT={};ALLT.forEach(t=>TBIT[t]=1<<ORDER.indexOf(TYPES[t].base));   // 병종 → 비트 (우선 대상 여러 개를 숫자 하나로) — 합체 병사도 같은 병종
 const FRONT = ['hex','tank','inf','cav','ninja','archer','cat'];
+const FRONTA=FRONT.flatMap(t=>[t+3,t+2,t+1,t]);   // 대형 순서: 같은 병종 안에서는 큰 병사가 앞
+const mergeOpen=(m,st=S.stage)=>!m||st>=TIER[m].at;
 // 병종 잠금 해제: 스테이지 1은 보병만, 2부터 한 스테이지마다 모집 목록 순서대로 하나씩 (2 탱커 → 3 궁수 → 4 기병 → 5 닌자 → 6 투척기 → 7 대방패)
 const unlockAt=t=>ORDER.indexOf(t)+1;
 const isUnlocked=(t,st=S.stage)=>(PV&&PV.mode==='fair')||st>=unlockAt(t);   // 공정전은 모든 병종
-const SYM = {inf:'●',tank:'■',archer:'▲',cav:'◆',ninja:'★',cat:'⬟',hex:'⬢'};
+const SYM = {inf:'●',tank:'■',archer:'▲',cav:'◆',ninja:'★',cat:'⬟',hex:'⬢'};for(const t of ALLT)if(!SYM[t])SYM[t]=SYM[TYPES[t].base];
 const SPEED = 0.9;           // 이동속도 1 = 초당 0.9칸
 const TIME_SCALE = 2;        // 속도 1 = 예전 2배속. 화면 시계 1초 = 시뮬레이션 2초 (2·3배속이면 시계·제한 시간도 그만큼 빨리 감)
 const SPEEDS=[2,3];           // 고를 수 있는 전투 속도 (큰 전투에서도 따라갈 수 있는 범위로)
@@ -285,8 +308,10 @@ const KEY='shapeWar.v1';
 const $=s=>document.querySelector(s);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const lerp=(a,b,t)=>a+(b-a)*t;
-const zero=()=>Object.fromEntries(ORDER.map(k=>[k,0]));
-const sumc=c=>ORDER.reduce((s,k)=>s+(c[k]||0),0);
+const zero=()=>Object.fromEntries(ALLT.map(k=>[k,0]));
+const sumc=c=>ALLT.reduce((s,k)=>s+(c[k]||0),0);          // 병사(개체) 수
+const sumw=c=>ALLT.reduce((s,k)=>s+(c[k]||0)*TW[k],0);    // 합체 병사를 풀어서 센 병사 수
+const cntB=(c,b)=>(c[b]||0)+(c[b+1]||0)*10+(c[b+2]||0)*100+(c[b+3]||0)*1000;   // 한 병종의 병사 수 (합체 포함)
 const snap=v=>Math.round(v*2)/2;
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),2200)}
@@ -380,15 +405,15 @@ function groupSpread(){const ids=placedIds();if(ids.length<2)return;
   toast(bad?`분대 ${ids.length-bad}개를 고르게 놓았어요 (${bad}개는 막혀서 그대로)`:`분대 ${ids.length}개를 위아래로 고르게 놓았어요`)}
 // 고른 분대를 지금 분대 하나로 합치기
 function groupMerge(){const ids=selIds();if(ids.length<2)return;const p=S.squads[selSquad],others=ids.filter(i=>i!==selSquad);
-  others.forEach(i=>ORDER.forEach(t=>p.comp[t]+=S.squads[i].comp[t]||0));
+  others.forEach(i=>ALLT.forEach(t=>p.comp[t]+=S.squads[i].comp[t]||0));
   S.squads=S.squads.filter((q,i)=>!others.includes(i));selSquad=S.squads.indexOf(p);selSet.clear();
   p.cols=autoCols(sumc(p.comp));afterFormChange(p);toast(`분대 ${others.length+1}개를 분대 ${selSquad+1} 하나로 합쳤어요`)}
 // 같은 편성으로 분대 하나 더 (미편성 병사로, 모자라면 있는 만큼). 명령·깃발도 복사
 function dupSquad(i){const q=S.squads[i];if(!q||!sumc(q.comp))return;
   if(S.squads.length>=30){toast('분대는 30개까지 만들 수 있어요');return}
-  const pool=poolCounts(),nq=mkSquad();ORDER.forEach(t=>nq.comp[t]=Math.max(0,Math.min(q.comp[t]||0,pool[t])));
+  const pool=poolCounts(),nq=mkSquad();ALLT.forEach(t=>nq.comp[t]=Math.max(0,Math.min(q.comp[t]||0,pool[t])));
   if(!sumc(nq.comp)){toast('남은(미편성) 병사가 없어서 복제할 수 없어요. ① 모집에서 더 사세요');return}
-  const full=ORDER.every(t=>nq.comp[t]===(q.comp[t]||0));
+  const full=ALLT.every(t=>nq.comp[t]===(q.comp[t]||0));
   nq.cols=clamp(q.cols,1,sumc(nq.comp));nq.priority=normPrio(q.priority);nq.after=q.after;nq.flags=q.flags.map(f=>({x:f.x,y:f.y}));
   S.squads.push(nq);const j=S.squads.length-1;
   if(q.placed){const fm=formation(q.comp,q.cols,1);nq.x=q.x;nq.y=q.y+fm.h+0.5;nq.placed=true;
@@ -413,7 +438,7 @@ function drawHoverTip(){
   else for(let j=F.enemySquads.length-1;j>=0;j--){const o=F.enemySquads[j];if(!o.placed)continue;const fm=formation(o.comp,o.cols,-1);if(!fm.n)continue;
     if(hover.x>=o.x&&hover.x<=o.x+fm.w&&hover.y>=o.y&&hover.y<=o.y+fm.h){q=o;lab='적 '+(j+1)+(o.role&&ROLE_KO[o.role]?' · '+ROLE_KO[o.role]:'');col=RED_S;break}}
   if(!q)return;
-  const lines=[lab+' · '+sumc(q.comp)+'명',...ORDER.filter(t=>q.comp[t]>0).map(t=>SYM[t]+' '+TYPES[t].name+' '+q.comp[t])];
+  const lines=[lab+' · '+sumc(q.comp)+'명',...ALLT.filter(t=>q.comp[t]>0).map(t=>SYM[t]+' '+TYPES[t].name+' '+q.comp[t])];
   ctx.font='12px sans-serif';const w=Math.max(...lines.map(l=>ctx.measureText(l).width))+14,h=lines.length*16+8;
   let X=SX(hover.x)+16,Y=SY(hover.y)+16;if(X+w>L.W-4)X=SX(hover.x)-16-w;if(Y+h>L.H-4)Y=L.H-4-h;
   ctx.fillStyle='rgba(16,20,27,0.92)';ctx.fillRect(X,Y,w,h);ctx.fillStyle=col;ctx.fillRect(X,Y,3,h);
@@ -519,11 +544,16 @@ function polyPts(shape,x,y,size,ang=0){
   const p=[];for(let i=0;i<n;i++){const a=a0+i*2*Math.PI/n;p.push([x+Math.cos(a)*R,y+Math.sin(a)*R])}return p;
 }
 function iconSVG(t,color=BLUE,px=30){
-  const sh=TYPES[t].shape,c=px/2,sz=px*0.8;
-  if(sh==='circle')return `<svg width="${px}" height="${px}"><circle cx="${c}" cy="${c}" r="${sz*0.47}" fill="${color}" stroke="#0005" stroke-width="1.5"/></svg>`;
+  const d=TYPES[t],sh=d.shape,c=px/2,sz=px*0.8,m=d.tier,sw=m?2.6:1.5,st=m?'#fffc':'#0005';
+  const cr=m>1?`<polygon points="${CRPT.map(([x,y])=>(c+x*sz*0.22).toFixed(1)+','+(c+y*sz*0.22).toFixed(1)).join(' ')}" fill="${m>2?'#ffc83d':'#fff'}" stroke="#0009" stroke-width="1"/>`:'';
+  if(sh==='circle')return `<svg width="${px}" height="${px}"><circle cx="${c}" cy="${c}" r="${sz*0.47}" fill="${color}" stroke="${st}" stroke-width="${sw}"/>${cr}</svg>`;
   const pts=polyPts(sh,c,c,sz,0).map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
-  return `<svg width="${px}" height="${px}"><polygon points="${pts}" fill="${color}" stroke="#0005" stroke-width="1.5"/></svg>`;
+  return `<svg width="${px}" height="${px}"><polygon points="${pts}" fill="${color}" stroke="${st}" stroke-width="${sw}"/>${cr}</svg>`;
 }
+// 합체 병사 왕관 (슈퍼 흰색 · 울트라 금색): 병사 크기 sz의 가운데에
+const CRPT=[[-1,.55],[-1,-.45],[-.5,.05],[0,-.62],[.5,.05],[1,-.45],[1,.55]];
+function crownPath(g,X,Y,w){const h=w/2;g.beginPath();CRPT.forEach(([x,y],i)=>i?g.lineTo(X+x*h,Y+y*h):g.moveTo(X+x*h,Y+y*h));g.closePath()}
+function drawCrown(g,X,Y,sz,gold){const w=sz*0.5;if(w<3)return;crownPath(g,X,Y,w);g.fillStyle=gold?'#ffc83d':'#fff';g.fill();g.lineWidth=Math.max(1,w*0.07);g.strokeStyle='#0009';g.stroke()}
 function drawShape(ctx,shape,X,Y,sz,fill,stroke,ang=0){
   ctx.beginPath();
   if(shape==='circle')ctx.arc(X,Y,sz*0.47,0,Math.PI*2);
@@ -538,13 +568,13 @@ function drawShape(ctx,shape,X,Y,sz,fill,stroke,ang=0){
 // 배치 자리를 찾을 때 수천 번 불려서, 큰 군대(80스테이지+)에서 새 스테이지 진입이 수 초씩 멈추던 원인
 const FMC=new Map();
 function formation(comp,cols,facing){
-  let key=facing+'|'+cols;for(const t of FRONT)key+='|'+(comp[t]||0);
+  let key=facing+'|'+cols;for(const t of FRONTA)key+='|'+(comp[t]||0);
   let r=FMC.get(key);if(r)return r;
   if(FMC.size>300)FMC.clear();
   r=formationCalc(comp,cols,facing);FMC.set(key,r);return r;
 }
 function formationCalc(comp,cols,facing){
-  const list=[];for(const t of FRONT)for(let i=0;i<(comp[t]||0);i++)list.push(t);
+  const list=[];for(const t of FRONTA)for(let i=0;i<(comp[t]||0);i++)list.push(t);
   const n=list.length;if(!n)return{units:[],w:0,h:0,n:0,c:0,r:0};
   const c=clamp(cols|0||1,1,n),r=Math.ceil(n/c),GAP=0,columns=[];   // 병사 간격 1칸 → 진 칸에 딱 맞게
   for(let k=0;k*r<n;k++)columns.push(list.slice(k*r,k*r+r));
@@ -568,7 +598,7 @@ function enemyArmy(stage,army,money){
   let {r,rng}=enemyScale(stage);if(isBoss(stage))r*=1.15;   // 보스 스테이지: 15% 더 강함
   const unlock=ORDER.filter(t=>stage+1>=unlockAt(t));   // 적은 병종을 우리보다 한 스테이지 먼저 얻음
   // 지금 가진 병사 + 가진 돈을 모두 썼을 때의 예상 병력 (같은 평균 가격으로 산다고 가정)
-  const aN=sumc(army),aV=ORDER.reduce((s,t)=>s+army[t]*TYPES[t].cost,0),avg=aN?aV/aN:1;
+  const aN=sumw(army),aV=ALLT.reduce((s,t)=>s+(army[t]||0)*TYPES[t].cost,0),avg=aN?aV/aN:1;   // 합체 병사는 풀어서 셈
   const pN=aN+money/avg,pV=aV+money;
   const minN=6+stage*2;                          // 최소 규모
   const qN=Math.min(1,0.85+0.03*stage);          // 초반엔 수가 약간 적게
@@ -589,10 +619,29 @@ function enemyArmy(stage,army,money){
   }
   return comp;
 }
-const roleOf=t=>t==='archer'?'ranged':t==='cat'?'cat':t==='cav'?'flank':t==='ninja'?'ninja':'front';
+const roleOf=t=>{t=TYPES[t]?TYPES[t].base:t;return t==='archer'?'ranged':t==='cat'?'cat':t==='cav'?'flank':t==='ninja'?'ninja':'front'};
 const splitN=(n,k)=>Array.from({length:k},(_,i)=>Math.floor(n/k)+(i<n%k?1:0));
 // 적 분대 편성: 초반엔 병종별로 단순하게, 스테이지가 오르면 역할별로 분대를 나눔
 function makeEnemySquads(comp,stage){
+  const out=makeEnemySquads0(comp,stage),tall=n=>Math.max(1,Math.ceil(Math.sqrt(n/4))),sqr=n=>Math.max(1,Math.ceil(Math.sqrt(n/2)));
+  for(const t of ALLT)if(TYPES[t].tier&&comp[t]>0){const c=zero();c[t]=comp[t];const role=roleOf(t);out.push({comp:c,cols:sqr(comp[t]),x:0,y:0,placed:false,flags:[],priority:[],after:'attack',role})}
+  if(!PV&&enemyMerge(out,stage))for(const q of out){const n=sumc(q.comp);q.cols=Math.min(n,q.role==='front'?tall(n):sqr(n))}
+  return out;
+}
+// 큰 적군은 병사 수를 늘리는 대신 합체 병사로 (같은 병사 수 몫, 화면·계산이 가벼움). 적은 합체도 한 스테이지 먼저
+let ECAP=900,EMR=[0,2.6,3.5,3.5];   // EMR: 적은 큰 병사 하나에 아래 단계 병사 10×EMR명을 씀 (뭉친 큰 병사가 조금 더 세서 난이도를 맞춤)
+function enemyMerge(out,stage){
+  let top=0;for(let m=1;m<4;m++)if(stage+1>=TIER[m].at)top=m;if(!top)return false;
+  let tot=0,did=false;for(const q of out)tot+=sumc(q.comp);
+  for(let m=1;m<=top&&tot>ECAP;m++){
+    const cand=[];for(const q of out)for(const b of ORDER){const k=tk(b,m-1);if(q.comp[k]>=20)cand.push([q.comp[k],q,b])}
+    cand.sort((a,b)=>b[0]-a[0]);
+    const r=EMR[m];
+    for(const [,q,b] of cand){if(tot<=ECAP)break;const k=tk(b,m-1),g=Math.min(Math.floor(q.comp[k]*0.9/(10*r)),Math.ceil((tot-ECAP)/(10*r-1)));if(g<=0)continue;
+      const use=Math.round(g*10*r);q.comp[k]-=use;q.comp[tk(b,m)]+=g;tot-=use-g;did=true}}
+  return did;
+}
+function makeEnemySquads0(comp,stage){
   const out=[],tall=n=>Math.max(1,Math.ceil(Math.sqrt(n/4))),sqr=n=>Math.max(1,Math.ceil(Math.sqrt(n/2)));
   const mk=(c,role,fn)=>{const n=sumc(c);if(n)out.push({comp:c,cols:fn(n),x:0,y:0,placed:false,flags:[],priority:[],after:'attack',role})};
   if(stage<=3){
@@ -804,9 +853,10 @@ function validPlace(sq,x,y,side,ignore){
   return true;
 }
 // 분대 역할: 구성으로 판단 (적 분대는 만들 때 정한 역할을 씀)
-function squadRole(c){const n=sumc(c);if(!n)return'front';
-  if((c.cat||0)*2>=n)return'cat';if(((c.archer||0)+(c.cat||0))*2>=n)return'ranged';
-  if((c.ninja||0)*2>=n)return'ninja';if((c.cav||0)*2>=n)return'flank';return'front'}
+function squadRole(c){const n=sumw(c);if(!n)return'front';   // 합체 병사는 풀어서 셈
+  const cat=cntB(c,'cat'),arc=cntB(c,'archer');
+  if(cat*2>=n)return'cat';if((arc+cat)*2>=n)return'ranged';
+  if(cntB(c,'ninja')*2>=n)return'ninja';if(cntB(c,'cav')*2>=n)return'flank';return'front'}
 // 자동 배치의 지형 점수 합(분대 병사들이 놓일 칸의 점수 합)을 빨리 구하기.
 // 예전에는 후보 자리(수만 곳)마다 병사 수백 명을 하나씩 더해서, 큰 군대면 새 스테이지 진입이 수십 초 멈췄음.
 // 같은 열(가로 위치)의 병사들은 칸 오프셋이 같으므로, 열 모양별로 '세로 합 표'를 만들어 두고 열 수만큼만 더함.
@@ -899,8 +949,8 @@ function relocateNear(sq,i){
 function splitSquad(i){
   const q=S.squads[i];if(!q||sumc(q.comp)<2)return;
   if(S.squads.length>=30){toast('분대는 30개까지 만들 수 있어요');return}
-  const nq=mkSquad();ORDER.forEach(t=>{const k=Math.floor((q.comp[t]||0)/2);nq.comp[t]=k;q.comp[t]-=k});
-  if(!sumc(nq.comp)){const t=ORDER.filter(t=>q.comp[t]).pop();nq.comp[t]=q.comp[t];q.comp[t]=0}
+  const nq=mkSquad();ALLT.forEach(t=>{const k=Math.floor((q.comp[t]||0)/2);nq.comp[t]=k;q.comp[t]-=k});
+  if(!sumc(nq.comp)){const t=ALLT.filter(t=>q.comp[t]).pop();nq.comp[t]=q.comp[t];q.comp[t]=0}
   nq.priority=normPrio(q.priority);nq.after=q.after;nq.flags=q.flags.map(f=>({x:f.x,y:f.y}));
   q.cols=clamp(q.cols,1,sumc(q.comp));nq.cols=clamp(q.cols,1,sumc(nq.comp));
   S.squads.push(nq);const j=S.squads.length-1;
@@ -908,23 +958,65 @@ function splitSquad(i){
     if(!relocateNear(nq,j))toast('새 분대를 놓을 빈자리가 없어요. 배치 구역의 빈 곳을 클릭해 배치하세요')}
   selSquad=j;toast(`분대 ${i+1}을(를) 나눠 분대 ${j+1}을(를) 만들었어요`);
 }
-function assigned(){const a=zero();S.squads.forEach(q=>ORDER.forEach(t=>a[t]+=q.comp[t]||0));return a}
-function poolCounts(){const a=assigned(),p=zero();ORDER.forEach(t=>p[t]=S.army[t]-a[t]);return p}
+function assigned(){const a=zero();S.squads.forEach(q=>ALLT.forEach(t=>a[t]+=q.comp[t]||0));return a}
+function poolCounts(){armyOk();const a=assigned(),p=zero();ALLT.forEach(t=>p[t]=S.army[t]-a[t]);return p}
+// 병종 목록이 늘어난 뒤의 옛 저장·외부에서 넣은 군대: 빠진 병종을 0으로 채움
+function armyOk(){if(S&&S.army&&S.army.inf3===undefined)S.army=Object.assign(zero(),S.army);if(S&&S.squads)for(const q of S.squads)if(q.comp&&q.comp.inf3===undefined)q.comp=Object.assign(zero(),q.comp)}
+// ---- 합체 · 분해 ----
+// 분대 안의 병사부터 그 자리에서 합침 (분대 구성이 그대로 이어지도록), 남는 것은 미편성 병사에서
+// 합치거나 풀어서 병사 수가 바뀐 분대: 대형 가로 폭이 예전과 가장 비슷한 열 수로 (폭은 열 수에 따라 늘어나므로 이분 탐색)
+function fitCols(q,w0){const n=sumc(q.comp);if(!n)return;let lo=1,hi=n;
+  while(lo<hi){const mid=(lo+hi+1)>>1;if(formation(q.comp,mid,1).w<=w0+0.01)lo=mid;else hi=mid-1}q.cols=lo}
+function mergeUnits(b,m,g,quiet){
+  if(!mergeOpen(m)){if(!quiet)toast(`${TIER[m].n} 합체는 스테이지 ${TIER[m].at}에 열려요`);return 0}
+  const from=tk(b,m-1),to=tk(b,m);g=Math.min(g,Math.floor(S.army[from]/10));if(g<=0){if(!quiet)toast(`${TYPES[from].name}이(가) 10명 있어야 합칠 수 있어요`);return 0}
+  const pool=poolCounts()[from];let left=g,fromPool=Math.min(left,Math.floor(Math.max(0,pool)/10));left-=fromPool;   // 미편성 병사 먼저
+  const touched=[];
+  for(const q of [...S.squads].sort((a,c)=>(c.comp[from]||0)-(a.comp[from]||0))){if(left<=0)break;const k=Math.min(left,Math.floor((q.comp[from]||0)/10));if(!k)continue;
+    const w0=formation(q.comp,q.cols,1).w;q.comp[from]-=k*10;q.comp[to]+=k;left-=k;touched.push([q,w0])}
+  // 그래도 남으면(분대마다 10명이 안 됨) 분대 뒤쪽에서 빼서 합치고 미편성으로
+  S.army[from]-=g*10;S.army[to]+=g;normalizeSquads();
+  touched.forEach(([q,w0])=>{fitCols(q,w0);afterFormChange(q)});
+  if(fromPool+left&&S.autoJoin)enlist(to,fromPool+left);
+  return g;
+}
+function splitUnits(b,m,g){
+  const from=tk(b,m),to=tk(b,m-1);g=Math.min(g,S.army[from]);if(g<=0)return 0;
+  let left=Math.max(0,g-poolCounts()[from]);const touched=[];   // 미편성인 것부터 풀고, 모자라면 분대 안의 것을 그 자리에서
+  for(const q of S.squads){if(left<=0)break;const k=Math.min(left,q.comp[from]||0);if(!k)continue;const w0=formation(q.comp,q.cols,1).w;q.comp[from]-=k;q.comp[to]+=k*10;left-=k;touched.push([q,w0])}
+  const inPool=Math.min(g,Math.max(0,poolCounts()[from]));
+  S.army[from]-=g;S.army[to]+=g*10;normalizeSquads();touched.forEach(([q,w0])=>{fitCols(q,w0);afterFormChange(q)});
+  if(inPool&&S.autoJoin)enlist(to,inPool*10);
+  return g;
+}
+function mergeBox(){
+  if(!mergeOpen(1))return `<div class="box mgb lk">🔒 <b>합체</b> — 스테이지 ${TIER[1].at}에 열려요. 같은 병종 10명을 합쳐 큰 파워 병사 하나로!</div>`;
+  const tiers=[1,2,3].filter(m=>mergeOpen(m)),types=ORDER.filter(b=>[0,1,2,3].some(m=>S.army[tk(b,m)]>0));
+  let h=`<div class="box mgb"><div class="mh"><b>⏫ 합체</b><button data-act="mrgall" title="모든 병종을 열린 가장 높은 단계까지 10명씩 합칩니다">⏫ 모두 합체</button></div>
+    <div class="muted">같은 병종 10명 → 1명. 병력은 그대로, 전투는 훨씬 가벼워요${tiers.length<3?` · 다음: ${TIER[tiers.length+1].n} (스테이지 ${TIER[tiers.length+1].at})`:''}</div>`;
+  if(!types.length)return h+`<div class="muted">병사를 사면 여기서 합칠 수 있어요.</div></div>`;
+  for(const b of types){h+=`<div class="mgr"><div class="mh">${iconSVG(b,BLUE,18)} <b>${TYPES[b].name}</b> <span class="n">${S.army[b]}</span><button data-act="mrgt" data-t="${b}" title="${TYPES[b].name}을(를) 가장 높은 단계까지 모두 합침">⏫ 전부</button></div><div class="mt">`;
+    for(const m of tiers){const t=tk(b,m),can=S.army[tk(b,m-1)]>=10;
+      h+=`<span class="mc" title="${TYPES[t].desc}">${iconSVG(t,BLUE,18)}${TIER[m].n} <span class="n">${S.army[t]}</span><button data-act="unmrg" data-t="${b}" data-m="${m}" ${S.army[t]?'':'disabled'} title="1명을 아래 단계 10명으로 풀기">−</button><button data-act="mrg" data-t="${b}" data-m="${m}" data-n="1" ${can?'':'disabled'} title="아래 단계 10명 → ${TIER[m].n} 1명">+</button></span>`}
+    h+=`</div></div>`}
+  return h+`</div>`;
+}
 function normalizeSquads(){
-  for(const t of ORDER){let over=assigned()[t]-S.army[t];
+  const a=assigned();
+  for(const t of ALLT){let over=a[t]-S.army[t];
     for(let i=S.squads.length-1;i>=0&&over>0;i--){const k=Math.min(over,S.squads[i].comp[t]);S.squads[i].comp[t]-=k;over-=k}}
   S.squads.forEach(q=>{if(!sumc(q.comp))q.placed=false});
 }
 function autoForm(){
   const N=S.squads.length;S.squads.forEach(s=>{s.comp=zero();s.placed=false});
-  const present=FRONT.filter(t=>S.army[t]>0);
+  const present=FRONTA.filter(t=>S.army[t]>0);
   if(!present.length)return;
   if(N>=present.length){
     const al={};present.forEach(t=>al[t]=1);let extra=N-present.length;
     while(extra>0){const t=present.reduce((b,t)=>S.army[t]/al[t]>S.army[b]/al[b]?t:b);if(S.army[t]/al[t]<6)break;al[t]++;extra--}
     let si=0;for(const t of present){const k=al[t],n=S.army[t];for(let i=0;i<k;i++){S.squads[si].comp[t]=Math.floor(n/k)+(i<n%k?1:0);si++}}
   }else{
-    const list=[];for(const t of FRONT)for(let i=0;i<S.army[t];i++)list.push(t);
+    const list=[];for(const t of FRONTA)for(let i=0;i<S.army[t];i++)list.push(t);
     const n=list.length;let p=0;for(let i=0;i<N;i++){const m=Math.floor(n/N)+(i<n%N?1:0);for(let j=0;j<m;j++)S.squads[i].comp[list[p++]]++}
   }
   S.squads.forEach(s=>s.cols=autoCols(sumc(s.comp)));
@@ -940,13 +1032,15 @@ const tallCols=n=>Math.max(1,Math.ceil(Math.sqrt(n/4))),sqrCols=n=>Math.max(1,Ma
 // 역할별 편성: 분대 수도 알아서 — 전열(대방패·탱커·보병) 25명당 1개(최대 4), 궁수 12명당 1개, 투척기 1개, 기병 6명 이상이면 2개, 닌자 1개
 function smartForm(){
   const A=S.army,out=[],mk=(c,fn)=>{const n=sumc(c);if(n){const q=mkSquad();q.comp=c;q.cols=fn(n);out.push(q)}};
-  const fN=A.tank+A.hex+A.inf;
-  if(fN){const k=clamp(Math.round(fN/25),1,4),T=splitN(A.tank,k),H=splitN(A.hex,k),I=splitN(A.inf,k);
-    for(let i=0;i<k;i++){const c=zero();c.tank=T[i];c.hex=H[i];c.inf=I[i];mk(c,tallCols)}}
-  if(A.archer)splitN(A.archer,Math.ceil(A.archer/12)).forEach(m=>{const c=zero();c.archer=m;mk(c,sqrCols)});
-  if(A.cat){const c=zero();c.cat=A.cat;mk(c,sqrCols)}
-  if(A.cav)splitN(A.cav,A.cav>=6?2:1).forEach(m=>{const c=zero();c.cav=m;mk(c,sqrCols)});
-  if(A.ninja){const c=zero();c.ninja=A.ninja;mk(c,sqrCols)}
+  // 병종(합체 단계 포함)마다 k개로 고르게 나눔
+  const part=(bs,k,fn)=>{const ts=ALLT.filter(t=>bs.includes(TYPES[t].base)&&A[t]>0),sp={};ts.forEach(t=>sp[t]=splitN(A[t],k));
+    for(let i=0;i<k;i++){const c=zero();ts.forEach(t=>c[t]=sp[t][i]);mk(c,fn)}};
+  const n=bs=>ALLT.reduce((s,t)=>s+(bs.includes(TYPES[t].base)?A[t]:0),0);
+  const fN=n(['tank','hex','inf']);if(fN)part(['tank','hex','inf'],clamp(Math.round(fN/25),1,4),tallCols);
+  const aN=n(['archer']);if(aN)part(['archer'],Math.ceil(aN/12),sqrCols);
+  if(n(['cat']))part(['cat'],1,sqrCols);
+  const vN=n(['cav']);if(vN)part(['cav'],vN>=6?2:1,sqrCols);
+  if(n(['ninja']))part(['ninja'],1,sqrCols);
   S.squads=out.length?out:[mkSquad()];selSquad=0;
 }
 // 새로 산 병사 자동 편입: 같은 역할 분대(같은 병종 우선, 작은 분대부터) → 빈 분대 → 새 분대
@@ -989,7 +1083,7 @@ function autoCamps(keepPlaced){
   return S.camps.filter(c=>c.placed&&c.n).length;
 }
 // 원클릭 자동 준비: 역할별 편성 → (진이 있으면) 남은 진 설치 → 역할·지형 보고 배치
-function quickReady(){
+function quickReady(){armyOk();
   normalizeSquads();
   if(!sumc(S.army)){toast('먼저 ① 모집에서 병사를 구매하세요');return false}
   smartForm();if(S.campCells)autoCamps(true);deploySmart(S.squads,0,false);
@@ -1122,10 +1216,11 @@ function drawSquadStatic(q,side,idx,sel,bad){
   const fm=formation(q.comp,q.cols,side?-1:1),c=L.cell;if(!fm.n)return;
   // 같은 병종끼리 몇 개씩 묶어 칠하고 화면 밖은 건너뜀 (큰 분대를 하나씩 칠하면 배치 화면이 끊김)
   const fill=bad?'#f0a59c':side?RED:BLUE,stroke=bad?'#c00':side?RED_S:BLUE_S,ang=side?Math.PI:0;
-  for(const t of ORDER){if(!q.comp[t])continue;const d=TYPES[t],sz=d.size*c,lw=shapeLW(sz);let on=false;
+  for(const t of ALLT){if(!q.comp[t])continue;const d=TYPES[t],sz=d.size*c,lw=shapeLW(sz);let on=false;
     for(const u of fm.units){if(u.type!==t)continue;const X=SX(q.x+u.dx),Y=SY(q.y+u.dy);if(X<-sz||Y<-sz||X>L.W+sz||Y>L.H+sz)continue;
       if(!on){pbStart(fill,lw?stroke:null,lw);on=true}addShape(ctx,d.shape,X,Y,sz,ang);pbAdd()}
-    if(on)pbFlush()}
+    if(on)pbFlush();
+    if(d.tier>1)for(const u of fm.units)if(u.type===t)drawCrown(ctx,SX(q.x+u.dx),SY(q.y+u.dy),sz,d.tier>2)}
   if(sel){ctx.setLineDash([5,4]);ctx.strokeStyle=bad?'#ff4':sel===2?'#ffc23d':'#fff';ctx.lineWidth=2;ctx.strokeRect(SX(q.x)-3,SY(q.y)-3,fm.w*c+6,fm.h*c+6);ctx.setLineDash([])}
   badge(SX(q.x),SY(q.y)-1,(side?'적':'')+(idx+1),side?RED_S:BLUE_S);
 }
@@ -1171,7 +1266,7 @@ function drawPrep(){
   const c=L.cell;
   if(S.step===3&&showRange){
     for(const q of F.enemySquads){const fm=formation(q.comp,q.cols,-1);
-      for(const u of fm.units){const d=TYPES[u.type];if(!d.ranged)continue;ctx.beginPath();ctx.arc(SX(q.x+u.dx),SY(q.y+u.dy),d.range*c,0,7);ctx.fillStyle=u.type==='cat'?'rgba(255,120,0,0.035)':'rgba(224,72,62,0.05)';ctx.fill()}}
+      for(const u of fm.units){const d=TYPES[u.type];if(!d.ranged)continue;ctx.beginPath();ctx.arc(SX(q.x+u.dx),SY(q.y+u.dy),d.range*c,0,7);ctx.fillStyle=d.base==='cat'?'rgba(255,120,0,0.035)':'rgba(224,72,62,0.05)';ctx.fill()}}
   }
   F.enemySquads.forEach((q,i)=>q.placed&&drawSquadStatic(q,1,i,false,false));
   S.squads.forEach((q,i)=>{if(!q.placed||!sumc(q.comp))return;const bad=drag&&!drag.valid&&(drag.kind==='all'&&drag.ids.includes(i)||drag.kind==='squad'&&drag.i===i);drawSquadStatic(q,0,i,S.step<2?0:i===selSquad?1:selSet.has(i)?2:0,bad)});
@@ -1236,6 +1331,7 @@ function gpuAtlas(){
   cell('ring',g=>{g.beginPath();g.arc(0,0,28,0,Math.PI*2);g.lineWidth=3;g.strokeStyle='#fff';g.stroke()});
   cell('hit',g=>{g.beginPath();g.moveTo(-20,-20);g.lineTo(20,20);g.lineWidth=4;g.lineCap='round';g.strokeStyle='#fff';g.stroke()});
   cell('solid',g=>{g.fillStyle='#fff';g.fillRect(-C/2,-C/2,C,C)});
+  cell('crown',g=>{crownPath(g,0,0,40);g.fillStyle='#fff';g.fill();g.lineWidth=3;g.strokeStyle='#0009';g.stroke()});
   const src=new PIXI.CanvasSource({resource:a,autoGenerateMipmaps:true,scaleMode:'linear'}),T={};
   for(const n in pos){const [x,y]=pos[n],f=n==='solid'?new PIXI.Rectangle(x+C/2-4,y+C/2-4,8,8):new PIXI.Rectangle(x,y,C,C);T[n]=new PIXI.Texture({source:src,frame:f})}
   return T;
@@ -1249,10 +1345,11 @@ function gpuBattle(){
     p.texture=tex;p.x=x;p.y=y;p.scaleX=sx;p.scaleY=sy;p.rotation=rot;
     if(p.anchorX!==ax){p.anchorX=p.anchorY=ax}
     if(p._tn!==tint){p.tint=tint;p._tn=tint}if(p._an!==alpha){p.alpha=alpha;p._an=alpha}};
-  const bars=[];
+  const bars=[],crw=[];
   for(let side=0;side<2;side++)for(const u of B.side[side]){if(!u.alive)continue;const X=SX(u.x),Y=SY(u.y),sz=u.d.size*c;if(off(X,Y,sz))continue;
-    const sc=sz/S0;put(T[u.type+(u.flash>0?'f':'')+side],X,Y,sc,sc,u.d.shape==='triangle'&&u.face<=0?Math.PI:0,0xffffff,1,0.5);
-    if(u.hp<u.d.hp&&c>=4)bars.push(u)}
+    const sc=sz/S0;put(T[u.d.base+(u.flash>0?'f':'')+side],X,Y,sc,sc,u.d.shape==='triangle'&&u.face<=0?Math.PI:0,0xffffff,1,0.5);
+    if(u.d.tier>1)crw.push(u);if(u.hp<u.d.hp&&(c>=4||u.d.tier))bars.push(u)}
+  for(const u of crw){const sc=u.d.size*c*0.5/40;put(T.crown,SX(u.x),SY(u.y),sc,sc,0,u.d.tier>2?0xffc83d:0xffffff,1,0.5)}
   for(const u of bars){const sz=u.d.size*c,w=sz*0.9,x=SX(u.x)-w/2,y=SY(u.y)-sz*0.62-3,r=u.hp/u.d.hp;
     put(T.solid,x,y,w/8,2.5/8,0,0x000000,0.667,0);
     put(T.solid,x,y,w*Math.max(0,r)/8,2.5/8,0,r>0.5?0x6fdc6f:r>0.25?0xffd166:0xff6a5a,1,0)}
@@ -1262,7 +1359,7 @@ function gpuBattle(){
     for(const p of B.proj){if(p.k==='arrow')continue;const X=SX(p.x),Y=SY(p.y-p.h);if(off(X,Y,s))continue;put(T.stone,X,Y,s/S0,s/S0,0,0xffffff,1,0.5)}}
   for(const f of B.fx){const a=1-f.t/f.T;if(a<=0)continue;const X=SX(f.x),Y=SY(f.y);if(off(X,Y,(f.r1||2)*c))continue;
     if(f.k==='ring'){const rr=Math.max(1,lerp(f.r0,f.r1,f.t/f.T)*c)/28;put(T.ring,X,Y,rr,rr,0,gpuCol(f.col),a,0.5)}
-    else if(f.k==='death'){const d=TYPES[f.type],sc=d.size*c*(1-f.t/f.T*0.6)/S0;put(T[f.type+f.side],X,Y,sc,sc,0,0xffffff,a,0.5)}
+    else if(f.k==='death'){const d=TYPES[f.type],sc=d.size*c*(1-f.t/f.T*0.6)/S0;put(T[d.base+f.side],X,Y,sc,sc,0,0xffffff,a,0.5)}
     else if(f.k==='bolt')continue;
     else{const sc=c*0.35/20;put(T.hit,X,Y,sc,sc,0,0xffffff,a,0.5)}}
   const ch=GPU.pc.particleChildren;ch.length=0;for(let i=0;i<n;i++)ch.push(pool[i]);GPU.pc.update();
@@ -1296,18 +1393,19 @@ function drawBattle(){
     try{drawBattleTop()}finally{ctx=m}
     return}
   const off=(X,Y,s)=>X<-s||Y<-s||X>VW+s||Y>VH+s;
-  const bars=[];
+  const bars=[],crw=[];
   for(let side=0;side<2;side++){
-    for(const t of ORDER){const q=DRAWQ[t]||(DRAWQ[t]=[]);q.length=0}
-    for(const u of B.side[side]){if(!u.alive)continue;if(off(SX(u.x),SY(u.y),u.d.size*c))continue;DRAWQ[u.type].push(u);if(u.hp<u.d.hp&&c>=4)bars.push(u)}
+    for(const t of ALLT){const q=DRAWQ[t]||(DRAWQ[t]=[]);q.length=0}
+    for(const u of B.side[side]){if(!u.alive)continue;if(off(SX(u.x),SY(u.y),u.d.size*c))continue;DRAWQ[u.type].push(u);if(u.d.tier>1)crw.push(u);if(u.hp<u.d.hp&&(c>=4||u.d.tier))bars.push(u)}
     const fill=side?RED:BLUE,stroke=side?RED_S:BLUE_S;
-    for(const t of ORDER){const q=DRAWQ[t];if(!q.length)continue;const d=TYPES[t],sz=d.size*c,lw=shapeLW(sz);
+    for(const t of ALLT){const q=DRAWQ[t];if(!q.length)continue;const d=TYPES[t],sz=d.size*c,lw=shapeLW(sz);
       for(let pass=0;pass<2;pass++){   // 0: 보통, 1: 맞아서 번쩍이는 병사(흰색)
         pbStart(pass?'#fff':fill,lw?stroke:null,lw);
         for(const u of q){if((u.flash>0)!==(pass===1))continue;addShape(ctx,d.shape,SX(u.x),SY(u.y),sz,u.face>0?0:Math.PI);pbAdd()}
         pbFlush()}}
   }
-  if(bars.length){   // 체력 막대 (확대했을 때만)
+  for(const u of crw)drawCrown(ctx,SX(u.x),SY(u.y),u.d.size*c,u.d.tier>2);   // 슈퍼(흰)·울트라(금) 왕관
+  if(bars.length){   // 체력 막대 (확대했을 때만, 합체 병사는 항상)
     pbStart('#000a',null,0);for(const u of bars){const sz=u.d.size*c,w=sz*0.9;ctx.rect(SX(u.x)-w/2,SY(u.y)-sz*0.62-3,w,2.5);pbAdd()}pbFlush();
     for(const [lo,hi,col] of [[0.5,2,'#6fdc6f'],[0.25,0.5,'#ffd166'],[-1,0.25,'#ff6a5a']]){pbStart(col,null,0);
       for(const u of bars){const r=u.hp/u.d.hp;if(!(r>lo&&r<=hi))continue;const sz=u.d.size*c,w=sz*0.9;ctx.rect(SX(u.x)-w/2,SY(u.y)-sz*0.62-3,w*r,2.5);pbAdd()}
@@ -1342,7 +1440,7 @@ function drawBattleTop(){   // 병사 위에 그리는 것: 날씨·기술 표�
 }
 
 // ================= 적 작전 AI =================
-function dominant(c){let b='inf',v=-1;for(const t of ORDER)if(c[t]>v){v=c[t];b=t}return b}
+function dominant(c){let b='inf',v=-1;for(const t of ORDER){const n=cntB(c,t);if(n>v){v=n;b=t}}return b}
 function fpoint(x,y){x=clamp(x,1,F.cols-1);y=clamp(y,1,F.rows-1);const i=idxOf(x,y);
   // 깃발은 주변이 트인 칸에 (호수 안·좁은 물길에 꽂히면 큰 병사가 끼임)
   const m=wideMap();if(m[i])return{x,y};
@@ -1356,7 +1454,7 @@ function planEnemy(pSquads){planSquads(F.enemySquads,1,pSquads)}
 // 작전 AI (적군, 그리고 우리 편 '자동 작전' 공용): 역할에 따라 깃발·우선 대상·도착 후 행동을 정함
 function planSquads(list,side,opp){
   const pc=zero(),fwd=side?-1:1;   // fwd: 상대 쪽 방향
-  const pinfo=opp.map(s=>{ORDER.forEach(t=>pc[t]+=s.comp[t]||0);const {x,y}=squadCenter(s,1-side);return{cx:x,cy:y,n:sumc(s.comp),ranged:(s.comp.archer||0)+(s.comp.cat||0)*2}});
+  const pinfo=opp.map(s=>{ORDER.forEach(t=>pc[t]+=cntB(s.comp,t));const {x,y}=squadCenter(s,1-side);return{cx:x,cy:y,n:sumw(s.comp),ranged:cntB(s.comp,'archer')+cntB(s.comp,'cat')*2}});
   const most=ex=>ORDER.filter(t=>!ex.includes(t)&&pc[t]>0).sort((a,b)=>pc[b]-pc[a])[0]||'none';
   const dist=(p,x,y)=>Math.hypot(p.cx-x,p.cy-y);
   for(const s of list){
@@ -1404,7 +1502,7 @@ function lastSpeed(){let v=2;try{v=+localStorage.getItem(KEY+'.spd')||2}catch(e)
 let idleOk=0;
 function idleMoneyWarn(){
   if(PV||idleOk===S.stage)return false;
-  const aV=ORDER.reduce((s,t)=>s+S.army[t]*TYPES[t].cost,0);
+  const aV=ALLT.reduce((s,t)=>s+S.army[t]*TYPES[t].cost,0);
   return S.money>=Math.max(30,aV*0.15);
 }
 // ================= 지휘관 기술 · 전장 상황 =================
@@ -1452,7 +1550,7 @@ function evtBox(){const e=F&&!PV?stageEvent(S.stage):null;if(!e)return '';
 // 전장 상황에 맞게 고친 병종 정보 (양쪽 따로). 상황이 없으면 원래 TYPES 그대로
 function battleTypes(ev){
   if(!ev||ev.id==='supply')return [TYPES,TYPES];
-  return [0,1].map(side=>{const o={};for(const t of ORDER){const d=Object.assign({},TYPES[t]);
+  return [0,1].map(side=>{const o={};for(const t of ALLT){const d=Object.assign({},TYPES[t]);
     if(ev.id==='fog')d.detect=Math.max(3,d.detect*0.6);
     if(ev.id==='rain'){if(d.ranged)d.range*=0.75;d.speed*=0.85}
     if(d.ranged&&(ev.id==='tail'||ev.id==='head'))d.range*=((side===0)===(ev.id==='tail'))?1.2:0.85;
@@ -1472,24 +1570,24 @@ function skillEffect(k,x,y,side=0,lv=1,delay){
 const SKCOL={arrow:['#9cc4ff','#ff8a7a'],meteor:['#ffb347','#ff6a3a'],freeze:['#bfe8ff','#bfe8ff'],heal:['#7dff9a','#ff9ad0'],mark:['#ffe066','#ffb0a0'],chain:['#fff6a0','#ffd0ff']};
 function skillHit(k,x,y,side,lv){
   const st=skStat(k,lv),foe=1-side,col=(SKCOL[k]||SKCOL.arrow)[side];
-  if(k==='heal'){for(const e of gridNear(side,x,y,st.r+1.9))if(e.alive&&Math.hypot(e.x-x,e.y-y)<=st.r+e.r){e.hp=Math.min(e.d.hp,e.hp+e.d.hp*st.heal)}
+  if(k==='heal'){for(const e of gridNear(side,x,y,st.r+B.rmx))if(e.alive&&Math.hypot(e.x-x,e.y-y)<=st.r+e.r){e.hp=Math.min(e.d.hp,e.hp+e.d.hp*st.heal)}
     B.fx.push({k:'ring',x,y,r0:st.r,r1:st.r*0.2,t:0,T:0.7,col});return}
   if(k==='mark'||k==='chain'){
-    let first=null,fd=1e9;for(const e of gridNear(foe,x,y,st.r+1.9))if(e.alive){const d=Math.hypot(e.x-x,e.y-y);if(d<=st.r+e.r&&d<fd){fd=d;first=e}}
+    let first=null,fd=1e9;for(const e of gridNear(foe,x,y,st.r+B.rmx))if(e.alive){const d=Math.hypot(e.x-x,e.y-y);if(d<=st.r+e.r&&d<fd){fd=d;first=e}}
     if(!first)return;
     if(k==='mark'){const tp=first.type,list=[];
-      for(const e of gridNear(foe,x,y,st.r+1.9))if(e.alive&&e.type===tp){const d=Math.hypot(e.x-x,e.y-y);if(d<=st.r+e.r)list.push([d,e])}
+      for(const e of gridNear(foe,x,y,st.r+B.rmx))if(e.alive&&e.d.base===tp){const d=Math.hypot(e.x-x,e.y-y);if(d<=st.r+e.r)list.push([d,e])}
       list.sort((a,b)=>a[0]-b[0]||a[1].id-b[1].id);
       for(let i=0;i<list.length&&i<st.n;i++){const e=list[i][1];hurt(e,st.dmg,false,null);B.fx.push({k:'bolt',x,y,r0:e.x,r1:e.y,t:0,T:0.25,col});B.fx.push({k:'hit',x:e.x,y:e.y,t:0,T:0.25})}
       B.fx.push({k:'ring',x,y,r0:0.5,r1:2,t:0,T:0.4,col});return}
     let e=first,px=x,py=y,dmg=st.dmg;const hit=new Set();
     for(let i=0;i<st.n&&e;i++){hit.add(e);hurt(e,dmg,false,null);B.fx.push({k:'bolt',x:px,y:py,r0:e.x,r1:e.y,t:0,T:0.3,col});B.fx.push({k:'hit',x:e.x,y:e.y,t:0,T:0.25});
       px=e.x;py=e.y;dmg*=0.95;let nx=null,nd=1e9;
-      for(const o of gridNear(foe,px,py,4.5+1.9))if(o.alive&&!hit.has(o)){const d=Math.hypot(o.x-px,o.y-py);if(d<=4.5&&d<nd){nd=d;nx=o}}
+      for(const o of gridNear(foe,px,py,4.5+B.rmx))if(o.alive&&!hit.has(o)){const d=Math.hypot(o.x-px,o.y-py);if(d<=4.5&&d<nd){nd=d;nx=o}}
       e=nx}
     return}
   // 화살비 · 유성 · 얼음 폭풍: 반지름 안 적 모두
-  for(const e of gridNear(foe,x,y,st.r+1.9))if(e.alive&&Math.hypot(e.x-x,e.y-y)<=st.r+e.r&&!(k==='arrow'&&inT(e,T_FOREST))){
+  for(const e of gridNear(foe,x,y,st.r+B.rmx))if(e.alive&&Math.hypot(e.x-x,e.y-y)<=st.r+e.r&&!(k==='arrow'&&inT(e,T_FOREST))){
     hurt(e,st.dmg,k==='arrow',null);if(k==='freeze')e.slowT=B.time+st.T;B.fx.push({k:'hit',x:e.x,y:e.y,t:0,T:0.25})}
   if(k==='meteor')for(const c of F.castles)if(c.alive&&c.side===foe&&rectDist(c,x,y)<=st.r)hurtCastle(c,st.dmg*2,null);
   B.fx.push({k:'ring',x,y,r0:st.r*0.3,r1:st.r,t:0,T:k==='meteor'?0.9:0.6,col});
@@ -1588,7 +1686,7 @@ function guardedStart(){
     <div class="row" style="justify-content:center"><button data-r="go">그냥 공격</button><button class="primary" data-r="shop">① 모집하러 가기</button></div>`,
     r=>{if(r==='go'){idleOk=S.stage;startBattle()}else if(r==='shop')goTo(1)});
 }
-function startBattle(){
+function startBattle(){armyOk();
   const active=S.squads.map((s,i)=>({s,i})).filter(o=>o.s.placed&&sumc(o.s.comp)>0);
   if(!active.length){toast('출전할 분대가 없습니다');return}
   buildField();   // 성·지형을 원래 상태로
@@ -1597,7 +1695,7 @@ function startBattle(){
   else planEnemy(act2.map(o=>o.s));
   const ev=PV?null:stageEvent(S.stage),TD=battleTypes(ev);
   B={lod:LODON,units:[],proj:[],fx:[],time:0,speed:B&&SPEEDS.includes(B.speed)?B.speed:lastSpeed(),paused:false,squads:[],over:false,side:[[],[]],uid:0,alive:[1,1],
-     ev,sk:null,buf:[{hT:-1,hs:1,ha:1,sT:-1,sf:1},{hT:-1,hs:1,ha:1,sT:-1,sf:1}],rain:[],aim:null,esk:null,eskAt:30,alert:null};
+     ev,sk:null,buf:[{hT:-1,hs:1,ha:1,sT:-1,sf:1},{hT:-1,hs:1,ha:1,sT:-1,sf:1}],rain:[],aim:null,esk:null,eskAt:30,alert:null,rmx:1.9};
   if(skillsOn()){B.sk={};for(const k of SKK)if(skOpen(k))B.sk[k]={lv:clamp(S.skl&&S.skl[k]||1,1,SK_MAX),rd:0}}
   if(!PV){const E={};let n=0;SKK.forEach((k,i)=>{if(S.stage>=SKILLS[k].at-1){E[k]={lv:eskLv(k,S.stage),rd:30+i*6};n++}});if(n)B.esk=E}   // 적 지휘관: 한 스테이지 먼저
   const mk=(sq,side,label)=>{
@@ -1609,14 +1707,15 @@ function startBattle(){
     for(const u of fm.units){const d=TD[side][u.type];
       const unit={id:B.uid++,side,type:u.type,d,x:sq.x+u.dx,y:sq.y+u.dy,r:d.size*0.47,hp:d.hp,sq:bs,offx:u.dx-fm.w/2,offy:u.dy-fm.h/2,
         cd:Math.random()*d.cd,rt:Math.random()*0.3,target:null,gt:null,moved:0,flash:0,face:side?-1:1,alive:true,wpT:0,wpG:-1,direct:true,
-        ox:0,oy:0,lodFar:false,lodAcc:0,nod:0,fi:0,fb:1e9,fs:0,tb:TBIT[u.type],slowT:0};   // 나중에 쓰는 값도 미리 (병사 객체 모양을 같게 → 계산이 빠름)
-      unit.ox=unit.x;unit.oy=unit.y;
+        ox:0,oy:0,lodFar:false,lodAcc:0,nod:0,fi:0,fb:1e9,fs:0,tb:TBIT[u.type],slowT:0,wk:0};   // 나중에 쓰는 값도 미리 (병사 객체 모양을 같게 → 계산이 빠름)
+      unit.ox=unit.x;unit.oy=unit.y;unit.wk=d.climb||unit.r<=0.5?0:Math.max(1,Math.ceil(unit.r-0.5));   // 몸이 클수록 넓은 길로
       bs.units.push(unit);B.units.push(unit);B.side[side].push(unit)}
     // 방어·반격 자리: 마지막 깃발, 깃발이 없으면 처음 서 있던 곳
     if(bs.nf)bs.rally=bs.flags[bs.nf-1];else if(bs.units.length){let x=0,y=0;for(const u of bs.units){x+=u.x;y+=u.y}bs.rally={x:x/bs.units.length,y:y/bs.units.length}}
     B.squads.push(bs);
   };
   act2.forEach(o=>mk(o.s,0,o.i+1));F.enemySquads.forEach((s,i)=>mk(s,1,i+1));
+  {let mr=0;for(const u of B.units)if(u.r>mr)mr=u.r;B.rmx=Math.max(1.9,mr+1.05)}   // 주변 찾기 여유 = 가장 큰 몸 + 1
   S.step=4;renderPanel();trumpet();
   if(ev)toast(`${ev.icon} ${ev.name}: ${ev.desc}`);
   simStart();   // 가능하면 계산은 별도 스레드에서
@@ -1632,20 +1731,23 @@ function los(x0,y0,x1,y1,ignore=-1){
 }
 // 몸이 한 칸보다 큰 병사(투척기·대방패)는 벽·호수에 바짝 붙은 최단 경로를 따라가면 모서리에 끼므로
 // 주변 3×3칸이 모두 비어 있는 '넓은 길' 칸만 따라 움직인다
-const isWide=u=>u.r>0.5&&!u.d.climb;
-function wideMap(){
-  if(F.wideM)return F.wideM;
+// 합체 병사(몸 반지름 2칸+)는 (2k+1)×(2k+1)칸이 모두 빈 칸만 따라감 (k = 병사의 wk)
+const isWide=u=>u.wk>0;
+function wideMap(k=1){
+  const A=F.wideM||(F.wideM=[]);if(A[k])return A[k];
   const {cols,rows}=F,m=new Uint8Array(cols*rows);
-  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){let ok=1;
+  if(k===1){for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){let ok=1;
     for(let dy=-1;dy<=1&&ok;dy++)for(let dx=-1;dx<=1;dx++){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=cols||ny>=rows)continue;if(!passI(nx+ny*cols,false)){ok=0;break}}
-    m[x+y*cols]=ok}
-  return F.wideM=m;
+    m[x+y*cols]=ok}}
+  else{const s=satOf(0),cm=cols-1,rm=rows-1;
+    for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)m[x+y*cols]=satAny(s,x-k<0?0:x-k,y-k<0?0:y-k,x+k>cm?cm:x+k,y+k>rm?rm:y+k)?0:1}
+  return A[k]=m;
 }
 // 직사각형 안에 막힌 칸이 있는지 바로 알 수 있는 누적 합 표
 // kind 0: 보통 병사(호수·성·벽), 1: 벽을 타는 병사(호수·성), 2: 몸이 큰 병사(넓은 길 밖). 성이 무너지면 새로 만듦
 function satOf(kind){
   const all=F.sat||(F.sat=[null,null,null,null]);if(all[kind])return all[kind];
-  const {cols,rows,T}=F,W=cols+1,a=new Int32Array(W*(rows+1)),m=kind===2?wideMap():null;
+  const {cols,rows,T}=F,W=cols+1,a=new Int32Array(W*(rows+1)),m=kind===2?wideMap():kind>=6?wideMap(kind-4):null;
   for(let y=0;y<rows;y++){let run=0;
     for(let x=0;x<cols;x++){const i=x+y*cols,t=T[i];run+=(m?!m[i]:kind===3?(t===T_WALL||t===T_CASTLE):t===T_LAKE||t===T_CASTLE||(kind===0&&t===T_WALL))?1:0;a[x+1+(y+1)*W]=a[x+1+y*W]+run}}
   return all[kind]=a;
@@ -1653,7 +1755,7 @@ function satOf(kind){
 function satAny(a,x0,y0,x1,y1){const W=F.cols+1;return a[x1+1+(y1+1)*W]-a[x0+(y1+1)*W]-a[x1+1+y0*W]+a[x0+y0*W]>0}
 function lineClear(u,gx,gy){
   const dx=gx-u.x,dy=gy-u.y,n=Math.ceil(Math.hypot(dx,dy)/0.4),c0=idxOf(u.x,u.y),cl=!!u.d.climb;
-  const {cols,T}=F,cm=cols-1,rm=F.rows-1,m=isWide(u)?wideMap():null,sat=satOf(m?2:cl?1:0);
+  const {cols,T}=F,cm=cols-1,rm=F.rows-1,m=u.wk?wideMap(u.wk):null,sat=satOf(m?(u.wk===1?2:4+u.wk):cl?1:0);
   // 0.4칸 간격으로 짚어 가며 검사하되, 16개씩 묶어서 그 구간을 감싸는 직사각형에 막힌 칸이 하나도 없으면 통째로 건너뜀
   // (짚는 점은 i에 따라 한 방향으로만 움직여 구간 양 끝이 만드는 직사각형 안에 다 들어가므로 결과는 같음)
   let prev=c0;
@@ -1689,9 +1791,9 @@ function flowPut(key,src){
 function flowScratch(N){if(!FLOWS||FLOWS.length!==N)FLOWS=new Int32Array(N);FLOWS.fill(-1);return FLOWS}   // 계산용 표는 하나를 돌려 씀
 let BFSQ=null;   // 길찾기(BFS) 대기열은 하나를 돌려 씀 (매번 큰 배열을 새로 만들면 메모리 정리로 전투가 잠깐씩 멈춤)
 function bfsQ(N){if(!BFSQ||BFSQ.length<N)BFSQ=new Int32Array(N);return BFSQ}
-function flowFieldW(gi){
-  const key=-1-gi;let f=flowGet(key);if(f!==undefined)return f;
-  const m=wideMap(),{cols,rows}=F,N=cols*rows;f=flowScratch(N);
+function flowFieldW(gi,k=1){
+  const key=-1-gi-(k-1)*F.cols*F.rows;let f=flowGet(key);if(f!==undefined)return f;
+  const m=wideMap(k),{cols,rows}=F,N=cols*rows;f=flowScratch(N);
   let s=gi;
   if(!m[s]){s=-1;const x0=gi%cols,y0=(gi-x0)/cols;
     for(let r=1;r<25&&s<0;r++){let bd=1e9;
@@ -1730,13 +1832,13 @@ function moveTo(u,gx,gy,spd,dt){
   const ci=idxOf(u.x,u.y),v=spd*SPEED*(F.T[ci]===T_MUD?0.5:1)*(B.buf[u.side].hT>B.time?B.buf[u.side].hs:1)*(u.slowT>B.time?0.4:1)*dt,gci=u.lodFar?idxOf(Math.min(F.cols-0.5,(gx>>2)*4+2),Math.min(F.rows-0.5,(gy>>2)*4+2)):idxOf(gx,gy),climb=!!u.d.climb;
   let wx=gx,wy=gy;u.wpT-=dt;
   if(u.wpT<=0||u.wpG!==gci){u.wpT=(0.25+Math.random()*0.1)*(u.lodFar?3:1);u.wpG=gci;u.direct=lineClear(u,gx,gy)}
-  if(!u.direct||u.nod>B.time){const wide=isWide(u);let f=wide?flowFieldW(gci):flowField(gci,climb),cd=f[ci];
-    if(wide&&cd<0){   // 넓은 길 밖(벽 옆)에 있으면: 2칸 안의 넓은 길 칸으로 먼저 빠져나옴, 없으면 일반 길
-      const {cols,rows}=F,x=ci%cols,y=(ci-x)/cols;let bn=-1,bv=1e9;
-      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=cols||ny>=rows)continue;
+  if(!u.direct||u.nod>B.time){let wk=u.wk,f=wk?flowFieldW(gci,wk):flowField(gci,climb),cd=f[ci];
+    while(wk&&cd<0){   // 넓은 길 밖(벽 옆)에 있으면: 가까운 넓은 길 칸으로 먼저 빠져나옴, 없으면 한 단계 좁은 길 → 일반 길
+      const {cols,rows}=F,x=ci%cols,y=(ci-x)/cols,R=wk+1;let bn=-1,bv=1e9;
+      for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=cols||ny>=rows)continue;
         const v2=f[nx+ny*cols];if(v2<0)continue;const sc=v2+Math.hypot(dx,dy)*0.5;if(sc<bv){bv=sc;bn=nx+ny*cols}}
-      if(bn>=0){wx=bn%cols+.5;wy=Math.floor(bn/cols)+.5}
-      else{f=flowField(gci,climb);cd=f[ci]}}
+      if(bn>=0){wx=bn%cols+.5;wy=Math.floor(bn/cols)+.5;break}
+      wk--;f=wk?flowFieldW(gci,wk):flowField(gci,climb);cd=f[ci]}
     if(cd>0){const {cols,rows}=F,x=ci%cols,y=(ci-x)/cols;let bn=-1,bv=cd;
       for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=cols||ny>=rows)continue;
         const v2=f[nx+ny*cols];if(v2<0||v2>=bv)continue;if(dx&&dy&&(f[x+dx+y*cols]<0||f[x+(y+dy)*cols]<0))continue;bv=v2;bn=nx+ny*cols}
@@ -1746,7 +1848,7 @@ function moveTo(u,gx,gy,spd,dt){
 }
 function canHit(u,e){
   if(u.d.ranged&&inT(e,T_FOREST))return false;
-  if((u.d.ranged||u.type==='hex')&&!los(u.x,u.y,e.x,e.y))return false;
+  if((u.d.ranged||u.d.aoe)&&!los(u.x,u.y,e.x,e.y))return false;
   return true;
 }
 // 탐지 거리 안의 상대편 성/왕관. kind: 'crown' 왕관만, 'castle' 성만, 없으면 둘 다
@@ -1768,7 +1870,7 @@ function buildGrid(){   // 칸 배열은 전투 내내 다시 씀 (매 스텝 �
   const al=[0,0];
   for(const q of B.squads){q.sn=0;q.sms=Infinity;q.scx=0;q.scy=0;q.sa=0}
   for(const e of B.units){if(!e.alive)continue;al[e.side]++;
-    const q=e.sq,ed=e.d;q.sn++;if(e.type!=='ninja'&&ed.speed<q.sms)q.sms=ed.speed;q.scx+=e.x;q.scy+=e.y;q.sa+=ed.size*ed.size;
+    const q=e.sq,ed=e.d;q.sn++;if(ed.base!=='ninja'&&ed.speed<q.sms)q.sms=ed.speed;q.scx+=e.x;q.scy+=e.y;q.sa+=ed.size*ed.size;
     const gx=Math.max(0,Math.min(W-1,Math.floor(e.x/GB))),gy=Math.max(0,Math.min(H-1,Math.floor(e.y/GB))),k=gy*W+gx,c=g[e.side];
     (c[k]||(c[k]=[])).push(e);
     const o=sp[e.side];if(gx<o.mn[gy])o.mn[gy]=gx;if(gx>o.mx[gy])o.mx[gy]=gx;if(gy<o.y0)o.y0=gy;if(gy>o.y1)o.y1=gy;if(gx<o.x0)o.x0=gx;if(gx>o.x1)o.x1=gx}
@@ -1791,14 +1893,14 @@ function gridCells(side,x,y,R){   // 반경 R을 덮는 칸들의 목록(칸마�
 // only: 돌격 명령 — 우선 대상만 고름 (다른 적은 무시)
 function pickTarget(u,exclude,only){
   const d=u.d;if(d.ranged&&inT(u,T_FOREST))return null;
-  const sq=u.sq,pm=sq.pm,pk=sq.pk,ninja=u.type==='ninja';
+  const sq=u.sq,pm=sq.pm,pk=sq.pk,ninja=u.d.base==='ninja';
   if(pk){const c=castleTarget(u,pk==='any'?undefined:pk);if(c)return c}
   if(!B.alive[1-u.side])return castleTarget(u,'crown');   // 상대 군대가 전멸 → 왕관만 노림
   if(only&&!pm)return null;
   let best=null,bd=1e9,bp=null,bpd=1e9;
-  const cells=gridCells(1-u.side,u.x,u.y,d.detect+1.9);
+  const cells=gridCells(1-u.side,u.x,u.y,d.detect+B.rmx);
   for(let ci=0;ci<cells.length;ci++){const cell=cells[ci];for(let ii=0;ii<cell.length;ii++){const e=cell[ii];if(!e.alive||e===exclude)continue;
-    const isP=pm?(e.tb&pm)!==0:(ninja&&(e.type==='archer'||e.type==='cat'));if(only&&!isP)continue;
+    const isP=pm?(e.tb&pm)!==0:(ninja&&(e.d.base==='archer'||e.d.base==='cat'));if(only&&!isP)continue;
     const dist=Math.hypot(e.x-u.x,e.y-u.y);if(dist>d.detect+e.r)continue;
     let dd=dist;if(d.minRange&&dist<d.minRange)dd+=50;
     if(!(dd<bd||(isP&&dd<bpd)))continue;
@@ -1863,9 +1965,9 @@ function nearestEnemyScan(u){   // 예전 방식 (격자가 아직 없을 때)
     if(all||(b&&Math.sqrt(bd)<=R-1))return b}
 }
 function ninjaHop(u,cur){
-  const c=[];for(const e of gridNear(1-u.side,u.x,u.y,6+1.9))if(e.alive&&e!==cur&&Math.hypot(e.x-u.x,e.y-u.y)<6)c.push(e);
+  const c=[];for(const e of gridNear(1-u.side,u.x,u.y,6+B.rmx))if(e.alive&&e!==cur&&Math.hypot(e.x-u.x,e.y-u.y)<6)c.push(e);
   if(!c.length)return null;c.sort((a,b)=>a.id-b.id);   // 군대 전체를 훑지 않음
-  const back=c.filter(e=>e.type==='archer'||e.type==='cat'),pool=back.length?back:c;return pool[Math.floor(Math.random()*pool.length)];
+  const back=c.filter(e=>e.d.base==='archer'||e.d.base==='cat'),pool=back.length?back:c;return pool[Math.floor(Math.random()*pool.length)];
 }
 function hurt(e,dmg,ranged,src){
   if(!e.alive)return;if(ranged&&e.d.rangedRes)dmg*=e.d.rangedRes;
@@ -1874,6 +1976,17 @@ function hurt(e,dmg,ranged,src){
   e.hp-=dmg;e.flash=0.12;
   if(e.side===1&&e.sq.after==='defend')e.sq.after='attack';   // 지키던 적 분대는 맞으면 공격으로
   if(e.hp<=0){e.alive=false;B.fx.push({k:'death',x:e.x,y:e.y,t:0,T:0.5,type:e.type,side:e.side})}
+}
+// 합체 병사의 공격: 한 명을 쓰러뜨리고 남은 피해는 가까운 적에게 차례로 (작은 병사 하나에 큰 피해를 버리지 않게, 최대 cap명)
+let SPM=1,SPR=1,AOEF={cat:0.3,hex:0.22};   // AOEF: 합체 대방패·투척기의 범위 피해 배율 (넓은 범위 전체에 ×11이면 너무 셈)
+   // 이어지는 피해 비율 (근접·화살) — 10명과 싸워 조금 더 센 정도가 되도록 시뮬레이션으로 맞춤
+function spillHurt(t,dmg,ranged,src,cx,cy,R,cap){
+  const chg=ranged===1;if(chg)ranged=false;   // 기병 돌진: 근접이지만 남은 피해가 모두 이어짐
+  const need=e=>{let m=ranged&&e.d.rangedRes?e.d.rangedRes:1;const b=B.buf[e.side];if(b.sT>B.time)m*=b.sf;return e.hp/m};
+  let left=(dmg-need(t))*(chg?1:ranged?SPR:SPM);hurt(t,dmg,ranged,src);if(left<=0)return;   // 옆으로 이어지는 피해는 일부만
+  const list=[];for(const e of gridNear(1-src.side,cx,cy,R+B.rmx))if(e.alive&&e!==t){const d=Math.hypot(e.x-cx,e.y-cy);if(d<=R+e.r)list.push([d,e])}
+  list.sort((a,b)=>a[0]-b[0]);
+  for(let i=0;i<list.length&&i<cap&&left>0;i++){const e=list[i][1];if(ranged&&inT(e,T_FOREST))continue;const dd=Math.min(left,need(e));hurt(e,dd,ranged,src);left-=dd}
 }
 function hurtCastle(k,dmg,src){
   if(!k.alive)return;if(src)src.sq.dmg=(src.sq.dmg||0)+Math.min(dmg,k.hp);k.hp-=dmg;k.flash=0.12;
@@ -1887,25 +2000,25 @@ function goCrown(u,k,dt){moveTo(u,k.side?k.x0-0.7:k.x1+0.7,clamp(u.y,k.y0+0.5,k.
 function rectDist(k,x,y){return Math.hypot(x-clamp(x,k.x0,k.x1),y-clamp(y,k.y0,k.y1))}
 function attack(u,t,tx,ty){
   const d=u.d,atk=d.atk*(B.buf[u.side].hT>B.time?B.buf[u.side].ha:1);   // 📯 돌격 나팔
-  if(u.type==='archer'){B.proj.push({k:'arrow',side:u.side,src:u,x:u.x,y:u.y,t,tx,ty,dmg:atk,ang:Math.atan2(ty-u.y,tx-u.x)});return}
-  if(u.type==='cat'){const dist=Math.hypot(tx-u.x,ty-u.y);B.proj.push({k:'stone',side:u.side,src:u,sx:u.x,sy:u.y,tx,ty,x:u.x,y:u.y,h:0,t:0,T:0.4+dist/12,dmg:atk,spl:d.splash,top:Math.max(1.5,dist*0.22)});return}
-  if(u.type==='hex'){
-    for(const e of gridNear(1-u.side,u.x,u.y,d.aoe+1.9))if(e.alive&&Math.hypot(e.x-u.x,e.y-u.y)<=d.aoe+e.r&&los(u.x,u.y,e.x,e.y))hurt(e,atk,false,u);
+  if(d.base==='archer'){B.proj.push({k:'arrow',side:u.side,src:u,x:u.x,y:u.y,t,tx,ty,dmg:atk,ang:Math.atan2(ty-u.y,tx-u.x),sp:d.tier?10**d.tier:0});return}
+  if(d.base==='cat'){const dist=Math.hypot(tx-u.x,ty-u.y);B.proj.push({k:'stone',side:u.side,src:u,sx:u.x,sy:u.y,tx,ty,x:u.x,y:u.y,h:0,t:0,T:0.4+dist/12,dmg:d.tier?atk*AOEF.cat:atk,spl:d.splash,top:Math.max(1.5,dist*0.22)});return}
+  if(d.aoe){const ad=d.tier?atk*AOEF.hex:atk;
+    for(const e of gridNear(1-u.side,u.x,u.y,d.aoe+B.rmx))if(e.alive&&Math.hypot(e.x-u.x,e.y-u.y)<=d.aoe+e.r&&los(u.x,u.y,e.x,e.y))hurt(e,ad,false,u);
     for(const k of F.castles)if(k.alive&&k.side!==u.side&&rectDist(k,u.x,u.y)<=d.aoe)hurtCastle(k,atk,u);
     B.fx.push({k:'ring',x:u.x,y:u.y,r0:u.r,r1:d.aoe,t:0,T:0.4,col:u.side?'#ff9a8a':'#9cc4ff'});return}
-  let dmg=atk;
-  if(d.charge&&u.moved>=4){dmg*=d.charge;B.fx.push({k:'ring',x:u.x,y:u.y,r0:0.3,r1:1.4,t:0,T:0.3,col:'#ffe066'})}
+  let dmg=atk,chg=false;
+  if(d.charge&&u.moved>=4){dmg*=d.charge;chg=true;B.fx.push({k:'ring',x:u.x,y:u.y,r0:0.3,r1:1.4,t:0,T:0.3,col:'#ffe066'})}
   u.moved=0;
-  if(t.castle)hurtCastle(t.castle,dmg,u);else{hurt(t,dmg,false,u);B.fx.push({k:'hit',x:t.x,y:t.y,t:0,T:0.15})}
-  if(u.type==='ninja'&&!t.castle){const n=ninjaHop(u,t);if(n){u.target=n;u.rt=0.6}}
+  if(t.castle)hurtCastle(t.castle,dmg,u);else{if(d.tier)spillHurt(t,dmg,chg?1:false,u,u.x,u.y,d.range+0.5,10**d.tier);else hurt(t,dmg,false,u);B.fx.push({k:'hit',x:t.x,y:t.y,t:0,T:0.15})}
+  if(d.base==='ninja'&&!t.castle){const n=ninjaHop(u,t);if(n){u.target=n;u.rt=0.6}}
 }
 function engage(u,dt){
   const d=u.d,t=u.target;let tx,ty,dist,reach;
   if(t.castle){const k=t.castle;tx=clamp(u.x,k.x0,k.x1);ty=clamp(u.y,k.y0,k.y1);dist=Math.hypot(u.x-tx,u.y-ty);
-    reach=d.ranged?d.range:u.type==='hex'?d.aoe:u.r+0.6;
+    reach=d.ranged?d.range:d.aoe?d.aoe:u.r+0.6;
     if(!d.ranged&&dist>reach){ // 성 쪽으로 이동: 성 바로 바깥 지점
       const ox=tx+(u.x>k.x1?0.6:u.x<k.x0?-0.6:0),oy=ty+(u.y>k.y1?0.6:u.y<k.y0?-0.6:0);moveTo(u,ox,oy,d.speed,dt);return}}
-  else{tx=t.x;ty=t.y;dist=Math.hypot(u.x-tx,u.y-ty);reach=(u.type==='hex'?d.aoe:d.range)+t.r}
+  else{tx=t.x;ty=t.y;dist=Math.hypot(u.x-tx,u.y-ty);reach=(d.aoe?d.aoe:d.range)+t.r}
   if(Math.abs(tx-u.x)>0.01)u.face=Math.sign(tx-u.x);
   if(d.minRange&&!t.castle&&dist<d.minRange){moveTo(u,u.x-(tx-u.x)*2,u.y-(ty-u.y)*2,d.speed,dt);return}
   if(dist<=reach){if(u.cd<=0){attack(u,t,tx,ty);u.cd=u.slowT>B.time?d.cd*2:d.cd}}   // ❄ 얼면 공격도 느림
@@ -1924,13 +2037,13 @@ function think(u,dt){
     const f=sq.flags[u.fi],dx=u.x-f.x,dy=u.y-f.y,d=Math.sqrt(dx*dx+dy*dy),last=u.fi===sq.nf-1,hold=last&&(sq.after==='defend'||sq.after==='counter');
     if(d<=(hold?sq.inR+0.4:sq.packR*0.8)){u.fi++;u.fb=1e9;u.fs=0;continue}
     if(d<u.fb-0.3){u.fb=d;u.fs=0}else if((u.fs+=dt)>(hold?3:5)){u.fi++;u.fb=1e9;u.fs=0;continue}   // 더 다가가지 못하면(막힘·혼잡) 다음으로
-    u.target=null;moveTo(u,f.x,f.y,u.type==='ninja'?u.d.speed:sq.march,dt);return;
+    u.target=null;moveTo(u,f.x,f.y,u.d.base==='ninja'?u.d.speed:sq.march,dt);return;
   }
   // 돌격할 우선 대상이 다 쓰러졌으면(지난번에 찾지 못했으면) 공격으로. 쫓던 대상이 방금 쓰러졌으면 다음 스텝에 다시 찾음
   const m=sq.after==='rush'&&sq.pm&&sq.rg===null?'attack':sq.after,rg=sq.rg&&sq.rg.alive?sq.rg:null;if(sq.rg&&!rg)sq.rgT=0;
   if(u.target&&(!validTarget(u,u.target)||(m==='rush'&&!u.target.castle&&!(u.target.tb&sq.pm))))u.target=null;
   if(u.rt<=0){u.rt=(0.35+Math.random()*0.15)*(u.lodFar?3:1);
-    if(!u.target||u.type!=='ninja')u.target=pickTarget(u,null,m==='rush');
+    if(!u.target||u.d.base!=='ninja')u.target=pickTarget(u,null,m==='rush');
     if(!u.target&&m==='attack')u.gt=nearestEnemy(u);
     if(m==='counter'&&u.target&&!u.target.castle)sq.after='attack'}   // 반격: 적이 탐지 거리에 들어오면 공격으로
   if(u.target){engage(u,dt);return}
@@ -1971,9 +2084,9 @@ function separate(){
     SEP.PX=new Float64Array(n);SEP.PY=new Float64Array(n);SEP.PR=new Float64Array(n);SEP.slot=new Int32Array(n)}
   if(!SEP.st||SEP.st.length<NB+1){SEP.st=new Int32Array(NB+1);SEP.at=new Int32Array(NB)}
   const X=SEP.X,Y=SEP.Y,R=SEP.R,K=SEP.K,ord=SEP.ord,st=SEP.st,at=SEP.at,PX=SEP.PX,PY=SEP.PY,PR=SEP.PR,slot=SEP.slot;   // P*: 버킷 순서로 놓은 위치·반지름   // at: 버킷별 '다음에 볼 자리' (i가 커지므로 앞으로만 감)
-  st.fill(0,0,NB+1);
+  st.fill(0,0,NB+1);const BG=SEP.big||(SEP.big=[]);BG.length=0;let mr=0;
   for(let i=0;i<n;i++){const u=us[i];if(!u.alive){K[i]=-1;continue}
-    const x=u.x,y=u.y;X[i]=x;Y[i]=y;R[i]=u.r;
+    const x=u.x,y=u.y;X[i]=x;Y[i]=y;R[i]=u.r;if(u.r>mr)mr=u.r;if(u.r>1)BG.push(i);
     let bx=((x/2)|0)+1,by=((y/2)|0)+1;if(bx<0)bx=0;if(bx>W-1)bx=W-1;if(by<0)by=0;if(by>Hh-1)by=Hh-1;
     const k=bx+by*W;K[i]=k;st[k+1]++}
   for(let k=0;k<NB;k++){st[k+1]+=st[k];at[k]=st[k]}
@@ -1985,6 +2098,17 @@ function separate(){
     for(let dy=-1;dy<=1;dy++){const yy=by+dy;if(yy<0||yy>=Hh)continue;for(let dx=-1;dx<=1;dx++){const xx=bx+dx;if(xx<0||xx>=W)continue;const b=xx+yy*W,e=st[b+1];
       let p=at[b];while(p<e&&ord[p]<=i)p++;at[b]=p;   // 이 버킷에서 i보다 앞 순번은 이미 짝지어 봤음
       for(;p<e;p++){let ddx=PX[p]-PX[si],ddy=PY[p]-PY[si];const ro=PR[p],rr=ru+ro,d2=ddx*ddx+ddy*ddy;if(d2>=rr*rr)continue;
+        let d=Math.sqrt(d2);if(d<1e-4){ddx=Math.random()-.5;ddy=Math.random()-.5;d=Math.hypot(ddx,ddy)}
+        const ov=rr-d,mo=ro*ro,wu=mo/(mu+mo),wo=mu/(mu+mo),nx=ddx/d,ny=ddy/d;
+        PX[si]-=nx*ov*wu;PY[si]-=ny*ov*wu;PX[p]+=nx*ov*wo;PY[p]+=ny*ov*wo}}}}
+  // 몸이 큰 합체 병사: 위에서 본 3×3 버킷 밖까지 닿으므로 그 바깥만 따로 (합체 병사는 몇 명뿐이라 빠름)
+  for(const i of BG){const si=slot[i];
+    let bx=((PX[si]/2)|0)+1,by=((PY[si]/2)|0)+1;if(bx<0)bx=0;if(bx>W-1)bx=W-1;if(by<0)by=0;if(by>Hh-1)by=Hh-1;
+    const ru=PR[si],mu=ru*ru,RB=Math.ceil((ru+mr)/2)+1;
+    for(let yy=by-RB;yy<=by+RB;yy++){if(yy<0||yy>=Hh)continue;for(let xx=bx-RB;xx<=bx+RB;xx++){if(xx<0||xx>=W)continue;
+      if(xx>=bx-1&&xx<=bx+1&&yy>=by-1&&yy<=by+1)continue;const b=xx+yy*W,e=st[b+1];
+      for(let p=st[b];p<e;p++){const j=ord[p];if(j===i||(PR[p]>1&&j<i))continue;   // 큰 병사끼리는 한 번만
+        let ddx=PX[p]-PX[si],ddy=PY[p]-PY[si];const ro=PR[p],rr=ru+ro,d2=ddx*ddx+ddy*ddy;if(d2>=rr*rr)continue;
         let d=Math.sqrt(d2);if(d<1e-4){ddx=Math.random()-.5;ddy=Math.random()-.5;d=Math.hypot(ddx,ddy)}
         const ov=rr-d,mo=ro*ro,wu=mo/(mu+mo),wo=mu/(mu+mo),nx=ddx/d,ny=ddy/d;
         PX[si]-=nx*ov*wu;PY[si]-=ny*ov*wu;PX[p]+=nx*ov*wo;PY[p]+=ny*ov*wo}}}}
@@ -2077,12 +2201,12 @@ function stepSim(dt){
     if(p.k==='arrow'){
       if(!p.t.castle&&!p.t.alive){p.dead=true;continue}
       const gx=p.t.castle?p.tx:p.t.x,gy=p.t.castle?p.ty:p.t.y,dx=gx-p.x,dy=gy-p.y,dist=Math.hypot(dx,dy),st=16*dt;p.ang=Math.atan2(dy,dx);
-      if(dist<=st+0.1){p.dead=true;if(p.t.castle)hurtCastle(p.t.castle,p.dmg,p.src);else if(!inT(p.t,T_FOREST))hurt(p.t,p.dmg,true,p.src)}
+      if(dist<=st+0.1){p.dead=true;if(p.t.castle)hurtCastle(p.t.castle,p.dmg,p.src);else if(!inT(p.t,T_FOREST)){if(p.sp)spillHurt(p.t,p.dmg,true,p.src,p.t.x,p.t.y,1.6*Math.pow(2.5,Math.log10(p.sp)-1),p.sp);else hurt(p.t,p.dmg,true,p.src)}}
       else{p.x+=dx/dist*st;p.y+=dy/dist*st}
     }else{
       p.t+=dt;const f=Math.min(1,p.t/p.T);p.x=lerp(p.sx,p.tx,f);p.y=lerp(p.sy,p.ty,f);p.h=Math.sin(Math.PI*f)*p.top;
       if(f>=1){p.dead=true;
-        for(const e of gridNear(1-p.side,p.tx,p.ty,p.spl+1.9))if(e.alive&&Math.hypot(e.x-p.tx,e.y-p.ty)<=p.spl+e.r&&!inT(e,T_FOREST))hurt(e,p.dmg,true,p.src);
+        for(const e of gridNear(1-p.side,p.tx,p.ty,p.spl+B.rmx))if(e.alive&&Math.hypot(e.x-p.tx,e.y-p.ty)<=p.spl+e.r&&!inT(e,T_FOREST))hurt(e,p.dmg,true,p.src);
         for(const k of F.castles)if(k.alive&&k.side!==p.side&&rectDist(k,p.tx,p.ty)<=p.spl)hurtCastle(k,p.dmg,p.src);
         B.fx.push({k:'ring',x:p.tx,y:p.ty,r0:0.3,r1:p.spl,t:0,T:0.45,col:'#5a4a3a'})}
     }
@@ -2130,16 +2254,16 @@ function showResult(win,why){
   for(const u of B.side[0])if(!u.alive)lost[u.type]++;   // 쓰러진 병사도 다음 전투에 그대로 복귀
   const ev=B.ev;let evTxt='';
   if(win&&ev&&ev.bonus>1){const r0=reward;reward=Math.round(reward*ev.bonus);evTxt=`${ev.icon} ${ev.name} 보너스 ×${ev.bonus} (+${reward-r0}원)`}
-  S.money+=reward;const st=S.stage,rk0=rankOf(rankSt());let allClear=false;const un0=ORDER.filter(t=>isUnlocked(t)),sk0=SKK.filter(k=>skOpen(k));
+  S.money+=reward;const st=S.stage,rk0=rankOf(rankSt());let allClear=false;const un0=ORDER.filter(t=>isUnlocked(t)),sk0=SKK.filter(k=>skOpen(k)),mg0=[1,2,3].filter(m=>mergeOpen(m));
   if(win){S.best[st]=Math.max(S.best[st]||0,stars);if(st<MAX_STAGE){S.stage++}else if(!S.clear){S.clear=true;allClear=true}}   // 깃발은 ensureStage에서 새 지형에 맞게 정리 · 300이 마지막   // 다음 스테이지로 가면 깃발 자동 제거
   S.squads.forEach(q=>{if(!sumc(q.comp))q.placed=false});
   // 전적 · MVP · 업적 · 랭크 업
   const dur=bclock(),mvp=B.squads.filter(s=>s.side===0).sort((a,b)=>(b.dmg||0)-(a.dmg||0))[0];
   recordBattle({mode:'stage',st,win,why,dur,dep,surv,stars,reward});
   const got=checkAch({st,win,why,stars,dur,dep,surv,boss,prevLoss,myCrown:F.crowns[0].hp/F.crowns[0].maxHp});
-  const rk1=rankOf(rankSt()),rankUp=rk1.i>rk0.i,divUp=!rankUp&&rk1.label!==rk0.label,newT=ORDER.filter(t=>isUnlocked(t)&&!un0.includes(t)),newSk=SKK.filter(k=>skOpen(k)&&!sk0.includes(k)),newCamp=win&&st<CAMP_UNLOCK&&campUnlocked();
+  const rk1=rankOf(rankSt()),rankUp=rk1.i>rk0.i,divUp=!rankUp&&rk1.label!==rk0.label,newT=ORDER.filter(t=>isUnlocked(t)&&!un0.includes(t)),newSk=SKK.filter(k=>skOpen(k)&&!sk0.includes(k)),newMg=[1,2,3].filter(m=>mergeOpen(m)&&!mg0.includes(m)),newCamp=win&&st<CAMP_UNLOCK&&campUnlocked();
   save();publishProfile();
-  const lostTxt=ORDER.filter(t=>lost[t]).map(t=>`${SYM[t]}${TYPES[t].name} ${lost[t]}`).join(' · ')||'없음';
+  const lostTxt=ALLT.filter(t=>lost[t]).map(t=>`${SYM[t]}${TYPES[t].name} ${lost[t]}`).join(' · ')||'없음';
   const m=$('#modal');
   m.innerHTML=`<div class="mbox"><h1 class="${win?'win':'lose'}">${win?'승리!':'패배…'}</h1>
     <div class="muted">스테이지 ${st} · ${Math.floor(bclock()/60)}분 ${String(Math.floor(bclock()%60)).padStart(2,'0')}초</div>${whyTxt?`<p><b>${whyTxt}</b></p>`:''}
@@ -2152,6 +2276,7 @@ function showResult(win,why){
     ${rankUp?`<div class="box rankup" style="border-color:${rk1.color}"><div style="font-size:34px">${rk1.icon}</div><b style="color:${rk1.color};font-size:20px">랭크 업! ${rk1.label}</b><div class="muted" style="margin:2px 0 0">📦 부대 저장 슬롯 ${rk1.slots}개 · 👑 왕관 체력 ${rk1.crown}</div></div>`:divUp?`<div class="box">⬆ <b style="color:${rk1.color}">${rk1.icon} ${rk1.label}</b> 승급!</div>`:''}
     ${newT.map(t=>`<div class="box" style="border:1px solid #5b9bff88;display:flex;gap:10px;align-items:center">${iconSVG(t,BLUE,34)}<div>🔓 <b>새 병종 해제: ${TYPES[t].name}</b> <span class="cost">${TYPES[t].cost}원</span><div class="muted" style="margin:2px 0 0">${TYPES[t].desc}</div></div></div>`).join('')}
     ${newSk.map(k=>{const s=SKILLS[k],g=SKG[s.g];return `<div class="box" style="border:1px solid ${g[1]};display:flex;gap:10px;align-items:center"><div style="font-size:30px">${s.icon}</div><div>🔓 <b>새 지휘관 기술: ${s.name}</b> <span style="color:${g[1]}">${g[0]}</span> · 단축키 ${s.key}<div class="muted" style="margin:2px 0 0">${s.desc}</div></div></div>`}).join('')}
+    ${newMg.map(m=>`<div class="box" style="border:1px solid #ffc83d88;display:flex;gap:10px;align-items:center">${iconSVG('inf'+m,BLUE,34)}<div>🔓 <b>새 합체: ${TIER[m].n} 병사</b><div class="muted" style="margin:2px 0 0">① 모집의 ⏫ 합체에서 ${m===1?'같은 병종 10명':TIER[m-1].n+' 병사 10명'}을 ${TIER[m].n} 하나로${m>1?` · 가운데 ${m===2?'흰':'금'} 왕관`:''}</div></div></div>`).join('')}
     ${newCamp?`<div class="box" style="border:1px solid #7fb0ee88;display:flex;gap:10px;align-items:center">${campIcon(34)}<div>🔓 <b>진 해제!</b> <span class="cost">${CAMP_PACK}칸 ${CAMP_PRICE}원</span><div class="muted" style="margin:2px 0 0">① 모집에서 진을 사서 ② 편성·배치의 "진 치기"로 가운데 땅에 설치하면 배치 구역이 넓어져요. 이제 적도 진을 쳐요.</div></div></div>`:''}
     ${achHtml(got)}
     ${allClear?`<div class="box rankup" style="border-color:#ffe066"><div style="font-size:34px">🏆</div><b style="color:#ffe066;font-size:20px">전체 클리어! 스테이지 ${MAX_STAGE}까지 모두 정복했어요</b><div class="muted" style="margin:2px 0 0">이제 PvP에서 실력을 겨뤄 보세요. 마지막 스테이지는 계속 다시 도전할 수 있어요.</div></div>`:''}
@@ -2252,13 +2377,13 @@ function presetLoad(i){
   if(!S.camps.length)S.camps=[mkCamp()];
   rebuildCampMaps(0);p.camps.forEach((c,k)=>{const cc=S.camps[k];if(cc&&c.placed&&cc.n){cc.placed=true;relocateCamp(cc,k);rebuildCampMaps(0)}});
   const pool=Object.assign({},S.army),short=zero();   // 분대: 가진 병사 안에서
-  S.squads=p.squads.map(q=>{const comp=zero();for(const t of ORDER){const want=q.comp[t]||0,k=Math.min(want,pool[t]);comp[t]=k;pool[t]-=k;short[t]+=want-k}
+  S.squads=p.squads.map(q=>{const comp=zero();for(const t of ALLT){const want=q.comp[t]||0,k=Math.min(want,pool[t]);comp[t]=k;pool[t]-=k;short[t]+=want-k}
     return Object.assign(mkSquad(),{comp,cols:q.cols,x:snap(q.fx*F.cols),y:snap(q.fy*F.rows),priority:normPrio(q.priority),after:normAfter(q.after),
       flags:(q.flags||[]).map(f=>({x:clamp(f.fx*F.cols,0.5,F.cols-0.5),y:clamp(f.fy*F.rows,0.5,F.rows-0.5)}))})});
   if(!S.squads.length)S.squads=[mkSquad()];
   S.squads.forEach((q,k)=>{const n=sumc(q.comp);if(!n)return;q.cols=clamp(q.cols,1,n);if(p.squads[k].placed){q.placed=true;relocateNear(q,k)}});
   autoDeploy(S.squads,0,true);selSquad=0;save();renderPanel();
-  const sh=ORDER.filter(t=>short[t]).map(t=>`${TYPES[t].name} ${short[t]}`).join(', ');
+  const sh=ALLT.filter(t=>short[t]).map(t=>`${TYPES[t].name} ${short[t]}`).join(', ');
   toast(`📦 ${p.name}을(를) 불러왔습니다${sh?` (모자란 병사: ${sh})`:''}`);
 }
 
@@ -2339,10 +2464,10 @@ const pvOn=()=>!!(AUTH.user&&AUTH.fb);
 // 지금 배치된 내 부대를 전쟁터 크기와 상관없는 비율 좌표로
 function armySnap(){
   const fx=x=>+(x/F.cols).toFixed(4),fy=y=>+(y/F.rows).toFixed(4),tot=zero();
-  const squads=S.squads.filter(q=>q.placed&&sumc(q.comp)).map(q=>{ORDER.forEach(t=>tot[t]+=q.comp[t]||0);
+  const squads=S.squads.filter(q=>q.placed&&sumc(q.comp)).map(q=>{ALLT.forEach(t=>tot[t]+=q.comp[t]||0);
     return{comp:Object.assign({},q.comp),cols:q.cols,fx:fx(q.x),fy:fy(q.y),priority:normPrio(q.priority),after:normAfter(q.after),flags:q.flags.map(f=>({fx:fx(f.x),fy:fy(f.y)}))}});
   const camps=S.camps.filter(c=>c.placed&&c.n).map(c=>({n:c.n,cols:c.cols,fx:fx(c.x),fy:fy(c.y)}));
-  return{n:sumc(tot),v:ORDER.reduce((s,t)=>s+tot[t]*TYPES[t].cost,0),comp:tot,squads,camps};
+  return{n:sumw(tot),v:ALLT.reduce((s,t)=>s+tot[t]*TYPES[t].cost,0),comp:tot,squads,camps};
 }
 // 상대 부대를 오른쪽(빨강) 진영으로 좌우를 뒤집어 놓기
 function mirrorArmy(a,cols,rows){
@@ -2519,7 +2644,8 @@ function updateTop(){
   $('#stageStat').innerHTML=PV?`⚔ <b>${PV.mode==='fair'?'공정전':'랭크전'}</b>`:`스테이지 <b>${S.stage}</b>`;$('#stageStat').title=PV?'상대: '+PV.opp.id:'';$('#moneyLbl').textContent=S.money;
   $('#steps').innerHTML=STEPN.map((n,i)=>`<button class="pill ${S.step===i+1?'on':''} ${S.step!==4&&i+1!==S.step?'click':''}" data-step="${i+1}" title="숫자키 ${i+1}">${i+1}. ${n}</button>`).join('');
 }
-function compChips(c,color){return `<div class="chips">${ORDER.filter(t=>c[t]>0).map(t=>`<span class="chip">${iconSVG(t,color,20)}${c[t]}</span>`).join('')||'<span class="muted">없음</span>'}</div>`}
+function enemyNow(){const c=zero();if(F.enemySquads&&F.enemySquads.length){for(const q of F.enemySquads)for(const t of ALLT)c[t]+=q.comp[t]||0;return c}return F.ecomp}   // 합체된 실제 적 구성
+function compChips(c,color){return `<div class="chips">${ALLT.filter(t=>c[t]>0).map(t=>`<span class="chip">${iconSVG(t,color,20)}${c[t]}</span>`).join('')||'<span class="muted">없음</span>'}</div>`}
 function campIcon(px){return `<svg width="${px}" height="${px}"><rect x="${px*0.12}" y="${px*0.12}" width="${px*0.76}" height="${px*0.76}" fill="#b5d6ff" stroke="#7fb0ee" stroke-width="1.5"/></svg>`}
 function terrainList(){const s=new Set();for(const t of F.T)if(TNAME[t]&&t!==T_CASTLE)s.add(TNAME[t]);const nc=F.castles.filter(k=>!k.crown).length;if(nc)s.add('성 ×'+nc);return [...s].join(', ')||'허허벌판'}
 function panelShop(){
@@ -2540,8 +2666,9 @@ function panelShop(){
     <div class="st">가운데 땅에 진을 치면 그 위에도 분대를 배치할 수 있어요</div><div class="ds">적 진영·적 진에서 5칸 이상 떨어진 풀밭에만 설치 · 다음 스테이지에도 유지</div></div>
     <div class="buy"><div class="own">${S.campCells}칸</div><div class="bt"><button data-act="campsell" ${S.campCells>=CAMP_PACK?'':'disabled'}>−5</button><button data-act="campbuy" data-n="1" ${S.money>=CAMP_PRICE?'':'disabled'}>+5칸</button><button data-act="campbuy" data-n="5" ${S.money>=CAMP_PRICE?'':'disabled'}>+25칸</button></div></div></div>
     ${joinChk()}`;
+  h+=mergeBox();
   if(PV)return h+pvpShopInfo();
-  h+=skillShop()+evtBox()+`<div class="box"><b>적군 정보 · 스테이지 ${S.stage}</b> <span class="muted">(${sumc(F.ecomp)}명 · 우리 ${sumc(S.army)}명)</span>${compChips(F.ecomp,RED)}<div class="muted" style="margin:4px 0 0">이 스테이지 적군은 스테이지를 시작할 때 가진 병력·돈에 맞춰 너무 쉽거나 어렵지 않게 짜였고, 다시 도전해도 바뀌지 않아요.</div>
+  h+=skillShop()+evtBox()+`<div class="box"><b>적군 정보 · 스테이지 ${S.stage}</b> <span class="muted">(${sumw(F.ecomp)}명 · 우리 ${sumw(S.army)}명)</span>${compChips(enemyNow(),RED)}<div class="muted" style="margin:4px 0 0">이 스테이지 적군은 스테이지를 시작할 때 가진 병력·돈에 맞춰 너무 쉽거나 어렵지 않게 짜였고, 다시 도전해도 바뀌지 않아요.</div>
     <div class="muted" style="margin:6px 0 0">지형: ${terrainList()}<br>보상: ★ ${base}원 · ★★ ${Math.round(base*1.5)}원 · ★★★ ${base*2}원<br>패배해도: ${Math.round(base*0.3)}원 + 쓰러뜨린 적 가치의 10% + 연패 보너스 (최대 ${Math.round(base*0.8)}원)</div></div>
     <div class="legend"><i style="background:${TCOL[1]}"></i>호수: 통과 불가, 원거리 공격은 넘어감 &nbsp;<i style="background:${TCOL[2]}"></i>벽: 통과·공격 불가 (닌자는 넘음)<br>
     <i style="background:${TCOL[3]}"></i>성: 통과·관통 공격 불가, 공격해 함락 가능 &nbsp;<i style="background:${TCOL[4]}"></i>숲: 궁수·투척기 공격 불가/숲 안 유닛도 조준 불가<br>
@@ -2602,7 +2729,7 @@ function panelSquads(){
   const q=S.squads[selSquad];
   if(q){const fm=formation(q.comp,q.cols,1);
     h+=`<div class="box"><b>분대 ${selSquad+1} 편성</b>`;
-    const owned=ORDER.filter(t=>S.army[t]>0);
+    const owned=ALLT.filter(t=>S.army[t]>0);
     if(!owned.length)h+=`<div class="muted">보유한 병사가 없습니다. ① 모집에서 구매하세요.</div>`;
     if(owned.length)h+=`<div class="row"><button data-act="fillall" title="미편성 병사를 모두 이 분대에">⤓ 남은 병사 전부</button><button data-act="empty" title="이 분대 병사를 모두 미편성으로">⤒ 비우기</button>${fm.n?`<button data-act="dup" title="미편성 병사로 같은 편성의 분대를 하나 더 (명령·깃발도 복사)">⧉ 같은 편성 하나 더</button>`:''}</div>`;
     for(const t of owned)h+=`<div class="trow">${iconSVG(t,BLUE,20)}<span class="n">${TYPES[t].name}</span><button data-act="rem" data-t="${t}" data-n="5">−5</button><button data-act="rem" data-t="${t}" data-n="1">−</button><input class="c" type="number" inputmode="numeric" min="0" max="${q.comp[t]+pool[t]}" value="${q.comp[t]}" data-act="setc" data-t="${t}" title="숫자를 직접 입력해도 돼요 (최대 ${q.comp[t]+pool[t]})"><button data-act="add" data-t="${t}" data-n="1">+</button><button data-act="add" data-t="${t}" data-n="999">전부</button><span class="p">남음 ${pool[t]}</span></div>`;
@@ -2695,7 +2822,7 @@ function battleStats(){
   for(const k of F.castles)if(!k.crown)h+=`<div class="box">🏰 적 성: ${k.alive?Math.ceil(k.hp)+' / '+k.maxHp:'<span class="ok">함락</span>'}</div>`;
   return h;
 }
-function renderPanel(){
+function renderPanel(){armyOk();
   updateTop();const p=$('#panel');
   p.innerHTML=(PV&&S.step<4?pvpBar():'')+(S.step===1?panelShop():S.step===2?panelSquads():S.step===3?panelPlan():panelBattle());
   setCursor();skbarRender();
@@ -2712,7 +2839,7 @@ function goTo(n){
   S.step=n;save();renderPanel();
 }
 function act(a,ds,ev){
-  const q=S.squads[selSquad];touched=true;
+  armyOk();const q=S.squads[selSquad];touched=true;
   if(['sqn','autoform','smartform','quick','quickgo','pload','split','unplaceall'].includes(a))selSet.clear();
   switch(a){
     case 'sk':useSkill(ds.v);return;
@@ -2729,11 +2856,17 @@ function act(a,ds,ev){
     case 'gclear':selSet.clear();break;
     case 'rotate':rotateSel();break;
     case 'dup':dupSquad(selSquad);break;
-    case 'fillall':{if(!q)break;const pool=poolCounts(),was=sumc(q.comp);let k=0;ORDER.forEach(t=>{if(pool[t]>0){q.comp[t]+=pool[t];k+=pool[t]}});if(!k){toast('남은(미편성) 병사가 없어요');break}if(!was)q.cols=autoCols(sumc(q.comp));afterFormChange(q);break}
+    case 'fillall':{if(!q)break;const pool=poolCounts(),was=sumc(q.comp);let k=0;ALLT.forEach(t=>{if(pool[t]>0){q.comp[t]+=pool[t];k+=pool[t]}});if(!k){toast('남은(미편성) 병사가 없어요');break}if(!was)q.cols=autoCols(sumc(q.comp));afterFormChange(q);break}
     case 'empty':if(q){q.comp=zero();afterFormChange(q)}break;
     case 'buy':{const t=ds.t,n=ds.n==='max'?1e9:+ds.n,c=TYPES[t].cost;if(!isUnlocked(t)){toast(`${TYPES[t].name}은(는) 스테이지 ${unlockAt(t)}에서 해제돼요`);break}
       const k=Math.max(0,Math.min(n,Math.floor(S.money/c)));S.money-=k*c;S.army[t]+=k;if(k)sfx('buy');
       if(k&&S.autoJoin){const ids=enlist(t,k);if(ids.length)toast(`${TYPES[t].name} ${k}명 → 분대 ${ids.join(', ')}에 편입`)}break}
+    case 'mrg':{const k=mergeUnits(ds.t,+ds.m,ds.n==='all'?Infinity:+ds.n||1);if(k){sfx('merge');toast(`${TYPES[tk(ds.t,+ds.m)].name} ${k}명 합체!`)}break}
+    case 'unmrg':{const k=splitUnits(ds.t,+ds.m,1);if(k)sfx('pop');break}
+    case 'mrgt':{let k=0;for(let m=1;m<4;m++)if(mergeOpen(m))k+=mergeUnits(ds.t,m,Infinity,true);
+      if(k){sfx('merge');toast(`⏫ ${TYPES[ds.t].name} 합체 ${k}번`)}else toast('같은 병종 10명부터 합칠 수 있어요');break}
+    case 'mrgall':{let k=0;for(let m=1;m<4;m++)for(const b of ORDER)if(mergeOpen(m))k+=mergeUnits(b,m,Infinity,true);
+      if(k){sfx('merge');toast(`⏫ 합체 ${k}번 — 병력은 그대로, 전투는 더 가벼워져요`)}else toast('합칠 병사가 없어요 (같은 병종 10명부터)');break}
     case 'quick':quickReady();break;
     case 'quickgo':if(quickReady()){autoPlan();goTo(3)}return;
     case 'smartform':normalizeSquads();smartForm();deploySmart(S.squads,0,false);toast(`역할에 맞게 분대 ${S.squads.filter(s=>sumc(s.comp)).length}개로 편성하고 배치했습니다`);break;
@@ -3099,7 +3232,7 @@ function simApply(m){
   const P=m.PR,np=P.length/5,pp=SIM.pool.p;B.proj.length=0;
   for(let i=0;i<np;i++){const p=pp[i]||(pp[i]={k:'arrow',x:0,y:0,ang:0,h:0}),o=i*5;p.k=P[o]?'stone':'arrow';p.x=P[o+1];p.y=P[o+2];p.ang=P[o+3];p.h=P[o+4];B.proj.push(p)}
   const X=m.FX,nf=X.length/10,fp=SIM.pool.f;B.fx.length=0;
-  for(let i=0;i<nf;i++){const f=fp[i]||(fp[i]={}),o=i*10;f.k=FXK[X[o]];f.x=X[o+1];f.y=X[o+2];f.t=X[o+3];f.T=X[o+4];f.r0=X[o+5];f.r1=X[o+6];f.col=m.cols[X[o+7]];f.type=ORDER[X[o+8]];f.side=X[o+9];B.fx.push(f)}
+  for(let i=0;i<nf;i++){const f=fp[i]||(fp[i]={}),o=i*10;f.k=FXK[X[o]];f.x=X[o+1];f.y=X[o+2];f.t=X[o+3];f.T=X[o+4];f.r0=X[o+5];f.r1=X[o+6];f.col=m.cols[X[o+7]];f.type=ALLT[X[o+8]];f.side=X[o+9];B.fx.push(f)}
   B.time=m.time;B.buf=m.buf;B.rain=m.rain;B.wipeMsg=m.wipe;
   m.cas.forEach((c,i)=>{const k=F.castles[i];if(!k)return;k.hp=c[0];k.flash=c[2];
     if(k.alive&&!c[1]){k.alive=false;for(const j of k.cells){F.T[j]=T_RUBBLE;F.cid[j]=-1}F.flow.clear();F.wideM=null;F.sat=null;F.dirty=true}});   // 무너진 성 → 지형도 똑같이
@@ -3120,7 +3253,7 @@ function simWorkerMain(){
     const P=B.proj,PR=new Float32Array(P.length*5);
     for(let i=0;i<P.length;i++){const p=P[i],o=i*5;PR[o]=p.k==='arrow'?0:1;PR[o+1]=p.x;PR[o+2]=p.y;PR[o+3]=p.ang||0;PR[o+4]=p.h||0}
     const X=B.fx,FXA=new Float32Array(X.length*10);
-    for(let i=0;i<X.length;i++){const f=X[i],o=i*10,k=KI[f.k];FXA[o]=k===undefined?2:k;FXA[o+1]=f.x;FXA[o+2]=f.y;FXA[o+3]=f.t;FXA[o+4]=f.T;FXA[o+5]=f.r0||0;FXA[o+6]=f.r1||0;FXA[o+7]=colIdx(f.col);FXA[o+8]=f.type?ORDER.indexOf(f.type):0;FXA[o+9]=f.side||0}
+    for(let i=0;i<X.length;i++){const f=X[i],o=i*10,k=KI[f.k];FXA[o]=k===undefined?2:k;FXA[o+1]=f.x;FXA[o+2]=f.y;FXA[o+3]=f.t;FXA[o+4]=f.T;FXA[o+5]=f.r0||0;FXA[o+6]=f.r1||0;FXA[o+7]=colIdx(f.col);FXA[o+8]=f.type?ALLT.indexOf(f.type):0;FXA[o+9]=f.side||0}
     const cas=F.castles.map(k=>[k.hp,k.alive?1:0,k.flash||0]);
     const sq=B.squads.map(q=>q.side?null:{fmin:q.fmin,dmg:q.dmg||0,kills:q.kills||0,after:q.after});
     self.postMessage({t:'snap',gen,time:B.time,over:B.over,res:B.res||null,buf:B.buf,rain:B.rain,wipe:!!B.wipeMsg,

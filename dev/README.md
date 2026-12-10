@@ -20,3 +20,5 @@ node dev/harness.js index.html dev/tnew.js
 - `tphys.js` — 물리 검사: 병사 몸 가운데가 벽·호수·성 안에 있거나 지나쳤는지 매 스텝 셈 (`SAVE=저장파일 ST=84 node dev/harness.js index.html dev/tphys.js`), 0이어야 OK
 - `torders.js` — 깃발·명령: 꽂은 순서대로, 깃발 가는 동안 적 무시, 병사마다 따로 다음 깃발, 돌격은 우선 대상만, 반격→공격 전환, 작전 패널 버튼 (`SAVE=저장파일 ST=47 node dev/harness.js index.html dev/torders.js`)
 - `tshop.js` — 모집 화면: +1/+5/+25/최대, −1/−5/−25/전부, 병사 수를 숫자로 바로 정하기
+- `tmerge.js` — 합체: 합치기·풀기·모두 합체가 병력(병사 몫)·가치를 그대로 지키는지, 분대 배정, 적 합체로 개체 수가 줄어드는지, 전투에서 큰 병사가 막힌 칸에 들어가지 않는지 (`SAVE=저장파일 ST=84 node dev/harness.js index.html dev/tmerge.js`)
+- `tduel.js` — 합체 균형 맞추기: 같은 병종끼리 보통 병사 vs 합체 병사 대결 (`DUEL="tank*200:tank1*20" SAVE=저장파일 ST=12 node dev/harness.js index.html dev/tduel.js`)
