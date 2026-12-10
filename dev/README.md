@@ -16,3 +16,4 @@ node dev/harness.js index.html dev/tnew.js
 - `worker-check.js` — 전투 계산 워커(별도 스레드)가 예전 방식과 똑같이 계산하는지 브라우저 콘솔에서 확인 (파일 안 설명 참고). 워커는 Node 테스트에서는 쓰이지 않고 예전 방식으로 돕니다
 - `tfeat.js` — 전투 속도(2·3배), 병력 흐름 그래프, 미니맵 그리기 오류 없음 (`SAVE=저장파일 ST=47 node dev/harness.js index.html dev/tfeat.js`). 미니맵 위치·클릭 이동은 브라우저에서 확인
 - `tbig.js` — 큰 지도 전투 속도 (`SAVE=저장파일 ST=113 node dev/harness.js index.html dev/tbig.js`). 한 스텝이 100ms를 넘으면 ⚠ 느림 (길찾기 표를 버리고 다시 만들기 반복 등)
+- 큰 전투 간소화: `tbench2.js`에 `LOD=0`을 붙이면 간소화를 끄고 계산 (예전과 똑같은 결과 지문 비교용). 간소화는 살아 있는 병사 3,000명 이상일 때만 작동

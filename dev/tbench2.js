@@ -1,6 +1,7 @@
 // 큰 전투 속도·결과 측정: SAVE 진도를 ST 스테이지로 놓고 난수를 고정해 끝까지 돌림 → 걸린 시간과 결과 지문(hash)
 // 최적화 전후 지문이 같으면 전투 결과가 완전히 같다는 뜻
 const g=G;global.setTimeout=()=>0;
+if(process.env.LOD==='0')g.setLod(false);   // LOD=0: 큰 전투 간소화 끄고 (예전과 똑같은 계산) 지문 비교
 const fs=require('fs');const sv=JSON.parse(fs.readFileSync(process.env.SAVE,'utf8'));
 const st=+(process.env.ST||80),maxK=+(process.env.K||99999);
 let seed=12345;Math.random=()=>{seed=(seed*1103515245+12345)>>>0;return ((seed>>>8)&0xffffff)/16777216};

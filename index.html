@@ -1473,7 +1473,7 @@ function startBattle(){
   if(PV){PV.mySnap=armySnap();const free=F.enemySquads.filter(q=>!q.flags.length&&(q.priority||'none')==='none');if(free.length)planSquads(free,1,act2.map(o=>o.s))}
   else planEnemy(act2.map(o=>o.s));
   const ev=PV?null:stageEvent(S.stage),TD=battleTypes(ev);
-  B={units:[],proj:[],fx:[],time:0,speed:B&&SPEEDS.includes(B.speed)?B.speed:lastSpeed(),paused:false,squads:[],over:false,side:[[],[]],uid:0,alive:[1,1],
+  B={lod:LODON,units:[],proj:[],fx:[],time:0,speed:B&&SPEEDS.includes(B.speed)?B.speed:lastSpeed(),paused:false,squads:[],over:false,side:[[],[]],uid:0,alive:[1,1],
      ev,sk:skillsOn()?{arrow:1,horn:1,shield:1}:null,hornT:-1,shieldT:-1,rain:[],aim:null,esk:!PV&&S.stage>=ENEMY_SKILL_FROM?(S.stage>=100?2:1):0,eskAt:30};
   const mk=(sq,side,label)=>{
     const fm=formation(sq.comp,sq.cols,side?-1:1);
@@ -1596,9 +1596,9 @@ function flowField(gi,climb){
 }
 function moveTo(u,gx,gy,spd,dt){
   gx=clamp(gx,0.5,F.cols-0.5);gy=clamp(gy,0.5,F.rows-0.5);
-  const ci=idxOf(u.x,u.y),v=spd*SPEED*(F.T[ci]===T_MUD?0.5:1)*(u.side===0&&B.hornT>B.time?1.4:1)*dt,gci=idxOf(gx,gy),climb=!!u.d.climb;
+  const ci=idxOf(u.x,u.y),v=spd*SPEED*(F.T[ci]===T_MUD?0.5:1)*(u.side===0&&B.hornT>B.time?1.4:1)*dt,gci=u.lodFar?idxOf(Math.min(F.cols-0.5,(gx>>2)*4+2),Math.min(F.rows-0.5,(gy>>2)*4+2)):idxOf(gx,gy),climb=!!u.d.climb;
   let wx=gx,wy=gy;u.wpT-=dt;
-  if(u.wpT<=0||u.wpG!==gci){u.wpT=0.25+Math.random()*0.1;u.wpG=gci;u.direct=lineClear(u,gx,gy)}
+  if(u.wpT<=0||u.wpG!==gci){u.wpT=(0.25+Math.random()*0.1)*(u.lodFar?3:1);u.wpG=gci;u.direct=lineClear(u,gx,gy)}
   if(!u.direct){const wide=isWide(u);let f=wide?flowFieldW(gci):flowField(gci,climb),cd=f[ci];
     if(wide&&cd<0){   // 넓은 길 밖(벽 옆)에 있으면: 2칸 안의 넓은 길 칸으로 먼저 빠져나옴, 없으면 일반 길
       const {cols,rows}=F,x=ci%cols,y=(ci-x)/cols;let bn=-1,bv=1e9;
@@ -1781,7 +1781,7 @@ function think(u,dt){
   u.cd-=dt;u.rt-=dt;if(u.flash>0)u.flash-=dt;
   if(u.target&&!validTarget(u,u.target))u.target=null;
   const sq=u.sq;
-  if(u.rt<=0){u.rt=0.35+Math.random()*0.15;if(!u.target||u.type!=='ninja')u.target=pickTarget(u);
+  if(u.rt<=0){u.rt=(0.35+Math.random()*0.15)*(u.lodFar?3:1);if(!u.target||u.type!=='ninja')u.target=pickTarget(u);
     if(!u.target&&!sq.cur&&sq.after==='charge')u.gt=nearestEnemy(u)}
   if(u.target){engage(u,dt);return}
   const ek=F.crowns[1-u.side];
@@ -1867,11 +1867,43 @@ function terrainPush(u){
     else{const d=Math.sqrt(d2);u.x+=dx/d*(r-d);u.y+=dy/d*(r-d)}}
   u.x=clamp(u.x,r,cols-r);u.y=clamp(u.y,r,rows-r);
 }
+// ================= 큰 전투 간소화 =================
+// 살아 있는 병사가 LOD_N명 이상인 큰 전투에서, 적에게서 24칸 넘게 떨어져 있고 표적이 없는 병사(행군 중)는
+// LOD_K스텝에 한 번만 그 사이 흐른 시간만큼 한꺼번에 생각·이동하고, 표적·가까운 적 다시 고르기는 3배 드물게, 길찾기 목적지는 4×4칸 묶음 가운데로.
+// 적 병사나 적 성 근처에 있거나 싸우는 병사는 매 스텝 그대로 계산 (가장 먼 탐지 거리 17칸보다 넉넉히 멀 때만 간소화).
+// 전투의 세부 결과(위치·시간)는 조금 달라질 수 있음. 전투 패널에서 끄면 예전과 똑같이 계산
+const LOD_N=3000,LOD_K=4,LOD_R=6;   // LOD_R: 표적 격자 칸(GB=4칸) 단위 반경 → 24칸
+let LODON=true;try{LODON=localStorage.getItem(KEY+'.lod')!=='0'}catch(e){}
+const LODM={W:0,H:0,t:null,s:null};
+const lodActive=()=>!!B.lod&&B.alive[0]+B.alive[1]>=LOD_N;
+function lodMask(){   // 편마다: 적이 있는 격자 칸에서 LOD_R칸 안이면 1 (가로로 넓힌 뒤 세로로 넓힘)
+  const W=B.gW,H=B.gH,N=W*H,R=LOD_R;
+  if(LODM.W!==W||LODM.H!==H){LODM.W=W;LODM.H=H;LODM.t=new Uint8Array(N);LODM.s=[new Uint8Array(N),new Uint8Array(N)]}
+  const t=LODM.t;
+  for(let side=0;side<2;side++){
+    const g=B.grid[1-side],sp=B.gSpan[1-side],m=LODM.s[side];t.fill(0);m.fill(0);
+    for(const k of F.castles){if(!k.alive||k.side===side)continue;   // 적 성 근처도 '가까움' (성 공격·왕관 공성은 그대로 계산)
+      const bx0=Math.max(0,Math.floor(k.x0/GB)-R),bx1=Math.min(W-1,Math.floor((k.x1-0.001)/GB)+R),by0=Math.max(0,Math.floor(k.y0/GB)),by1=Math.min(H-1,Math.floor((k.y1-0.001)/GB));
+      for(let gy=by0;gy<=by1;gy++)for(let x=bx0;x<=bx1;x++)t[gy*W+x]=1}
+    if(sp.y1>=0)for(let gy=sp.y0;gy<=sp.y1;gy++){const a0=sp.mn[gy],b0=sp.mx[gy];if(b0<0)continue;const row=gy*W;let done=-1;
+      for(let gx=a0;gx<=b0;gx++){const c=g[row+gx];if(c===undefined||!c.length)continue;
+        const a=Math.max(done+1,gx-R),b=Math.min(W-1,gx+R);for(let x=a;x<=b;x++)t[row+x]=1;if(b>done)done=b}}
+    for(let x=0;x<W;x++){let cnt=0;for(let y=0;y<R&&y<H;y++)cnt+=t[y*W+x];
+      for(let y=0;y<H;y++){if(y+R<H)cnt+=t[(y+R)*W+x];if(y-R-1>=0)cnt-=t[(y-R-1)*W+x];if(cnt)m[y*W+x]=1}}
+  }
+}
 function stepSim(dt){
   B.time+=dt;
   buildGrid();updSquads(dt);   // buildGrid가 이번 스텝 시작 때의 양쪽 생존 수(B.alive)도 셈
-  for(const u of B.units)if(u.alive)think(u,dt);
-  separate();   // 겹침 풀기 + 지형 밀어내기
+  const lod=lodActive(),st=B.lstep=(B.lstep||0)+1;
+  if(lod){lodMask();const W=B.gW,H=B.gH,M=LODM.s;
+    for(const u of B.units){if(!u.alive)continue;
+      let gx=Math.floor(u.x/GB),gy=Math.floor(u.y/GB);gx=gx<0?0:gx>W-1?W-1:gx;gy=gy<0?0:gy>H-1?H-1:gy;
+      const far=!u.target&&!M[u.side][gy*W+gx];if(!far&&u.lodFar&&u.rt>0.35)u.rt=0.35;u.lodFar=far;
+      if(far){u.lodAcc=(u.lodAcc||0)+dt;if((st+u.id)%LOD_K===0){const a=u.lodAcc;u.lodAcc=0;think(u,a)}}   // 병사마다 차례를 나눠 고르게
+      else if(u.lodAcc){const a=u.lodAcc+dt;u.lodAcc=0;think(u,a)}else think(u,dt)}}   // 적 근처로 오면 밀린 시간까지 한꺼번에
+  else for(const u of B.units)if(u.alive){if(u.lodFar)u.lodFar=false;if(u.lodAcc){const a=u.lodAcc+dt;u.lodAcc=0;think(u,a)}else think(u,dt)}
+  separate();   // 겹침 풀기 + 지형 밀어내기 (간소화 중에도 모든 병사를 매 스텝 — 덜 하면 행군 병사가 뭉쳐 범위 공격에 더 많이 쓰러짐)
   for(const p of B.proj){
     if(p.k==='arrow'){
       if(!p.t.castle&&!p.t.alive){p.dead=true;continue}
@@ -2442,16 +2474,16 @@ function panelBattle(){
   <div class="muted" style="font-size:12px;margin:-4px 0 4px">단축키: 2·3 속도 · P 일시정지 · 확대하면 오른쪽 아래 미니맵을 눌러 이동</div>
   <div id="spdReal" class="muted" style="margin:-2px 0 6px;min-height:1.2em">${spdReal()}</div>
   <div class="row"><button data-act="gpu" class="${gpuActive()?'on':''}" title="병사·발사체·효과를 GPU(WebGL)로 그려 큰 전투에서도 부드럽게. 화면이 이상하면 끄세요">⚡ GPU 그리기 ${!GPU.on?'꺼짐':GPU.state==='ready'?'켜짐':GPU.state==='fail'?'실패 — 기본 그리기 중':'준비 중…'}</button><button data-act="wk" class="${SIM.active?'on':''}" title="전투 계산을 화면과 다른 스레드에서 해서 화면이 멈추지 않게 (다음 전투부터 적용)">🧵 계산 분리 ${!SIM.on?'꺼짐':SIM.active?'켜짐':SIM.ok===false?'안 됨':'다음 전투부터'}</button></div>
-  <div class="row"><button data-act="skip" class="${B&&B.skip?'on':''}" title="남은 전투를 최대한 빠르게 끝까지 진행합니다 (결과는 똑같아요)">⏭ 끝까지 빨리</button></div>
+  <div class="row"><button data-act="lod" class="${LODON?'on':''}" title="병사가 ${LOD_N.toLocaleString()}명 넘는 큰 전투에서, 적과 멀리 떨어져 행군 중인 병사는 계산을 덜 자주 해서 더 빠르게. 싸우는 병사는 그대로 계산해요. 세부 결과가 조금 달라질 수 있어요">🧮 큰 전투 간소화 ${LODON?'켜짐':'꺼짐'}</button><button data-act="skip" class="${B&&B.skip?'on':''}" title="남은 전투를 최대한 빠르게 끝까지 진행합니다 (결과는 똑같아요)">⏭ 끝까지 빨리</button></div>
   ${skillBox()}<div id="bstats">${battleStats()}</div>
   <div class="row" style="margin-top:14px"><button class="danger" data-act="surrender">항복</button></div>`;
 }
 // 고른 속도를 계산이 따라가지 못하면(병사가 아주 많을 때) 실제 속도를 보여 줌
 function spdReal(){
   if(!B||B.over||B.paused||B.skip||!(B.rate>0))return '';
-  const r=B.rate,txt=r>=10?r.toFixed(0):r.toFixed(1);
-  if(r>=B.speed*0.85)return `<span title="고른 속도대로 진행 중">실제 ×${txt}</span>`;
-  return `<span style="color:#e0a030" title="병사가 많아 이 기기에서는 계산이 고른 속도를 따라가지 못해요. 화면은 멈추지 않고 전투만 그만큼 천천히 진행돼요">⚠ 실제 ×${txt} — 병사가 많아 이 기기에서는 이 속도가 최대예요</span>`;
+  const r=B.rate,txt=r>=10?r.toFixed(0):r.toFixed(1),lz=B.lod&&B.alive&&B.alive[0]+B.alive[1]>=LOD_N?' <span class="muted" title="적과 멀리 떨어진 병사는 계산을 덜 자주 하는 중">· 🧮 간소화 중</span>':'';
+  if(r>=B.speed*0.85)return `<span title="고른 속도대로 진행 중">실제 ×${txt}</span>${lz}`;
+  return `<span style="color:#e0a030" title="병사가 많아 이 기기에서는 계산이 고른 속도를 따라가지 못해요. 화면은 멈추지 않고 전투만 그만큼 천천히 진행돼요">⚠ 실제 ×${txt} — 병사가 많아 이 기기에서는 이 속도가 최대예요</span>${lz}`;
 }
 function battleStats(){
   if(!B)return'';const c=[zero(),zero()];for(const u of B.units)if(u.alive)c[u.side][u.type]++;
@@ -2486,6 +2518,7 @@ function act(a,ds,ev){
   if(['sqn','autoform','smartform','quick','quickgo','pload','split','unplaceall'].includes(a))selSet.clear();
   switch(a){
     case 'sk':useSkill(ds.v);return;
+    case 'lod':LODON=!LODON;try{localStorage.setItem(KEY+'.lod',LODON?'1':'0')}catch(e){}if(B&&!B.over){B.lod=LODON;simCtl()}renderPanel();return;
     case 'wk':SIM.on=!SIM.on;try{localStorage.setItem(KEY+'.wk',SIM.on?'1':'0')}catch(e){}renderPanel();return;
     case 'gpu':GPU.on=!GPU.on;try{localStorage.setItem(KEY+'.gpu',GPU.on?'1':'0')}catch(e){}
       if(GPU.on&&GPU.state==='fail'&&!GPU.r)GPU.state='idle';if(GPU.on)gpuLoad();renderPanel();return;
@@ -2762,7 +2795,7 @@ function simWorker(){
     return w;
   }catch(e){SIM.ok=false;console.warn('워커를 만들지 못함',e);return null}
 }
-const simCtlOf=()=>({speed:B.speed,paused:!!B.paused||(!B.skip&&!!document.hidden),skip:!!B.skip});
+const simCtlOf=()=>({speed:B.speed,paused:!!B.paused||(!B.skip&&!!document.hidden),skip:!!B.skip,lod:!!B.lod});
 function simStart(){
   SIM.active=false;if(!SIM.on)return;const w=simWorker();if(!w)return;
   try{SIM.gen++;const c=simCtlOf();SIM.ctl=JSON.stringify(c);
@@ -2834,7 +2867,7 @@ function simWorkerMain(){
   };
   self.onmessage=e=>{const m=e.data;
     if(m.t==='start'){gen=m.gen;F=m.F;B=m.B;PV=null;S={stage:m.stage,step:4};ctl=m.ctl;acc=0;last=performance.now();lastPost=0;rT=0;rate=0;loop(gen)}
-    else if(m.t==='ctl')ctl=m.ctl;
+    else if(m.t==='ctl'){ctl=m.ctl;if(B&&ctl.lod!==undefined)B.lod=ctl.lod}
     else if(m.t==='buf')Upool=m.U;
     else if(m.t==='skill'){if(B&&!B.over)skillEffect(m.k,m.x,m.y)}
     else if(m.t==='stop')gen=-1};
@@ -2992,7 +3025,7 @@ const GUIDE=[
     <ul class="gl"><li><b>적 왕관을 부수면 승리!</b> 적 군대가 남아 있어도 이겨요.</li><li>우리 왕관이 부서지면 <b>패배</b>. 왕관은 공격하지 않으니 지켜야 해요.</li>
     <li>적을 모두 쓰러뜨리면 남은 병사들이 알아서 적 왕관으로 가요.</li><li>제한 시간(${Math.round(TIME_LIMIT/60)}분)이 끝나면 왕관 체력이 더 많이 남은 쪽이 이겨요.</li></ul>`],
   ['🧭 진행 순서',`<ul class="gl"><li><b>① 모집</b> — 돈으로 병사를 사요. 쓰러진 병사도 다음 전투에 돌아와요. 처음엔 <b>보병</b>만 있고, 스테이지 2부터 한 스테이지마다 병종이 하나씩 🔓 열려요. <b>진</b>은 스테이지 ${CAMP_UNLOCK}부터.</li><li><b>② 편성·배치</b> — 병사를 분대로 나누고 파란 구역(또는 우리 진)에 놓아요.</li>
-    <li><b>③ 작전</b> — 분대마다 깃발을 꽂고 우선 공격 대상(👑 적 왕관도 가능)을 정해요.</li><li><b>④ 전투</b> — ⚔ 공격 개시! 2·3배속으로 볼 수 있어요.</li></ul>
+    <li><b>③ 작전</b> — 분대마다 깃발을 꽂고 우선 공격 대상(👑 적 왕관도 가능)을 정해요.</li><li><b>④ 전투</b> — ⚔ 공격 개시! 2·3배속으로 볼 수 있어요. 병사가 3,000명 넘는 큰 전투는 '🧮 큰 전투 간소화'가 켜져 있으면 더 빨리 진행돼요.</li></ul>
     <div class="box">⚡ 귀찮으면 <b>① 모집</b> 화면의 <b>"편성·진·배치·작전까지 자동으로"</b> 버튼 하나로 준비 끝!</div>`],
   ['🪖 병종',`<div class="gu">${ORDER.map(t=>`<div>${iconSVG(t,BLUE,26)}<b>${TYPES[t].name}</b> <span class="cost">${TYPES[t].cost}원</span><small>${TYPES[t].desc}</small></div>`).join('')}</div>`],
   ['🏆 랭크 · 보상',`<ul class="gl"><li>도달한 <b>스테이지</b>로 랭크가 정해져요 (스테이지 ${MAX_STAGE}까지): 아이언 → 브론즈 → 실버 → 골드 → 플래티넘 → 사파이어 → 에메랄드 → 루비 → 다이아 → 마스터 → 그랜드마스터 → 레전드 → 챌린저</li>
