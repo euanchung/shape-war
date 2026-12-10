@@ -12,7 +12,7 @@ node dev/harness.js index.html dev/tnew.js
 - `tbench2.js` — 큰 전투 속도와 결과 지문: 난수를 고정해 끝까지 돌림. 최적화 전후 `hash`가 같으면 전투 결과가 완전히 같다는 뜻 (`SAVE=저장파일 ST=80 node dev/harness.js index.html dev/tbench2.js`, `K=3000`으로 스텝 수 제한)
 - 나머지 `t*.js` — 기능별 테스트
 - `tmanual.js` — 직접 편성·배치 도구: 되돌리기, 여러 분대 고르기, 방향키 이동, 앞줄 맞추기, 위아래 고르게, 합치기, 복제, 대형 돌리기, 여러 분대 깃발
-- `tskill.js` — 지휘관 기술(화살비·돌격 나팔·방패벽)과 전장 상황으로 큰 전투를 끝까지 (`SAVE=저장파일 ST=81,83,84 node dev/harness.js index.html dev/tskill.js`)
+- `tskill.js` — 지휘관 기술 8가지: 레벨별 수치·강화 가격, 전투에서 모두 써 보기(재사용 대기로 막히는지·피해), 적 지휘관 기술 사용 (`SAVE=저장파일 ST=84,113 node dev/harness.js index.html dev/tskill.js`)
 - `worker-check.js` — 전투 계산 워커(별도 스레드)가 예전 방식과 똑같이 계산하는지 브라우저 콘솔에서 확인 (파일 안 설명 참고). 워커는 Node 테스트에서는 쓰이지 않고 예전 방식으로 돕니다
 - `tfeat.js` — 전투 속도(2·3배), 병력 흐름 그래프, 미니맵 그리기 오류 없음 (`SAVE=저장파일 ST=47 node dev/harness.js index.html dev/tfeat.js`). 미니맵 위치·클릭 이동은 브라우저에서 확인
 - `tbig.js` — 큰 지도 전투 속도 (`SAVE=저장파일 ST=113 node dev/harness.js index.html dev/tbig.js`). 한 스텝이 100ms를 넘으면 ⚠ 느림 (길찾기 표를 버리고 다시 만들기 반복 등)
