@@ -25,3 +25,4 @@ node dev/harness.js index.html dev/tnew.js
 - `tterrain.js` — 지형: 스테이지 1~300 전쟁터를 모두 만들어 바이옴 일정, 새 지형이 열리는 스테이지에 꼭 나오는지, 지형끼리 겹치지 않는지, 양쪽이 이어지는지, 성 모양·수비대 (`A=1 Z=300 node dev/harness.js index.html dev/tterrain.js`)
 - `icons.js` — 앱 아이콘(icon-192.png · icon-512.png)을 다시 만듦 (`node dev/icons.js`). 설치용 manifest.webmanifest, 오프라인용 sw.js와 함께 GitHub Pages(https)에서만 켜짐
 - `tcampaign.js` — 1스테이지부터 자동으로 계속 깨 보기 (`N=20 SEED=1 MERGE=1 TRIES=8`). 막히는 스테이지·전투 시간·생존 수를 한 줄씩 보여 줌
+- `tdeploy.js` — 자동 배치 비교: 같은 스테이지·군대·난수로 자동 준비 후 싸워서 승패·생존 비율 (`ST="6,9,12" SEEDS=6 BUD=1.5`). 다른 버전 index.html과 결과를 나란히 비교
