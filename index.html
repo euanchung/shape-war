@@ -1538,16 +1538,22 @@ function lineClear(u,gx,gy){
   return true;
 }
 // 길찾기 거리 표 캐시. 예전에는 300장까지 쌓았다가 한꺼번에 비워서 큰 지도에서 60MB 넘게 썼음 →
-// 오래 안 쓴 표부터 버리고(전체 칸 수 합 400만 칸 이하, 최소 48장), 거리 값이 작으면 16비트로 저장(메모리 절반).
+// 칸 수 합 400만 칸(최소 48장)을 넘으면 최근 1초(전투 시간) 동안 안 쓴 표부터 버림. 지금 쓰고 있는 표는 버리지 않음
+// (큰 지도에서는 동시에 쓰는 표가 100장이 넘어서, 개수로 자르면 버리고 다시 만들기를 반복해 전투가 거의 멈췄음).
+// 아주 큰 상한(약 96MB)을 넘을 때만 가장 오래 안 쓴 표를 버림. 거리 값이 작으면 16비트로 저장(메모리 절반).
 // 같은 목적지의 표는 언제 다시 만들어도 같으므로 전투 결과는 그대로
-const FLOW_CELLS=4e6;let FLOW_T=0,FLOWS=null;
-function flowGet(key){const e=F.flow.get(key);if(e===undefined)return undefined;e.t=++FLOW_T;return e.f}
+const FLOW_CELLS=4e6,FLOW_HARD=48e6;let FLOW_T=0,FLOWS=null;
+const flowNow=()=>B?B.time:0;
+function flowGet(key){const e=F.flow.get(key);if(e===undefined)return undefined;e.t=++FLOW_T;e.s=flowNow();return e.f}
 function flowPut(key,src){
   const N=src.length;let mx=0;for(let i=0;i<N;i++)if(src[i]>mx)mx=src[i];
   const f=mx<32767?new Int16Array(N):new Int32Array(N);f.set(src);
-  const cap=Math.max(48,Math.min(300,Math.floor(FLOW_CELLS/N)));
-  while(F.flow.size>=cap){let bk,bt=Infinity;for(const [k,e] of F.flow)if(e.t<bt){bt=e.t;bk=k}F.flow.delete(bk)}
-  F.flow.set(key,{f,t:++FLOW_T});return f;
+  const soft=Math.max(48,Math.floor(FLOW_CELLS/N)),hard=Math.max(soft,Math.floor(FLOW_HARD/N)),now=flowNow();
+  if(F.flow.size>=soft){   // 1초 넘게 안 쓴 표를 오래된 것부터 버림
+    const old=[];for(const [k,e] of F.flow)if(e.s<now-1)old.push([e.t,k]);
+    old.sort((a,b)=>a[0]-b[0]);for(let i=0;i<old.length&&F.flow.size>=soft;i++)F.flow.delete(old[i][1])}
+  while(F.flow.size>=hard){let bk,bt=Infinity;for(const [k,e] of F.flow)if(e.t<bt){bt=e.t;bk=k}F.flow.delete(bk)}
+  F.flow.set(key,{f,t:++FLOW_T,s:now});return f;
 }
 function flowScratch(N){if(!FLOWS||FLOWS.length!==N)FLOWS=new Int32Array(N);FLOWS.fill(-1);return FLOWS}   // 계산용 표는 하나를 돌려 씀
 let BFSQ=null;   // 길찾기(BFS) 대기열은 하나를 돌려 씀 (매번 큰 배열을 새로 만들면 메모리 정리로 전투가 잠깐씩 멈춤)
@@ -1686,15 +1692,25 @@ function nearestEnemy(u){
   const maxK=Math.max(cx,W-1-cx,cy,H-1-cy);let bd=1e9,n=0;
   // 적이 있는 칸들을 감싸는 사각형에 처음 닿는 고리부터 시작, 고리마다 적이 있는 줄·칸 범위만 봄
   const k0=Math.max(0,sp.x0-cx,cx-sp.x1,sp.y0-cy,cy-sp.y1);
+  // 고리 안에서도 내 줄·칸에서 가까운 쪽부터 보고, 가장 가까운 거리보다 확실히 먼 칸(칸 경계에서 1.5칸 여유)은 병사를 하나하나 재지 않음
+  // (같은 거리 후보는 모두 모은 뒤 예전과 같은 규칙으로 고르므로 결과는 그대로)
   for(let k=k0;k<=maxK;k++){
     if(n){const lb=(k-1)*GB-1.5;if(lb>0&&lb*lb>bd)break}   // 이 고리의 적은 (이번 스텝에 조금 움직인 것까지 쳐도) 모두 더 멂
-    const y0=cy-k,y1=cy+k,x0=cx-k,x1=cx+k,ya=y0>sp.y0?y0:sp.y0,yb=y1<sp.y1?y1:sp.y1;
-    for(let gy=ya;gy<=yb;gy++){const a=mn[gy],b=mx[gy];if(b<0)continue;
-      if(gy===y0||gy===y1){const xa=x0>a?x0:a,xb=x1<b?x1:b;
-        for(let gx=xa;gx<=xb;gx++){const kk=gy*W+gx,c=g[kk];if(c===undefined)continue;
+    const y0=cy-k,y1=cy+k,x0=cx-k,x1=cx+k,ya=y0>sp.y0?y0:sp.y0,yb=y1<sp.y1?y1:sp.y1;if(ya>yb)continue;
+    const ys=cy<ya?ya:cy>yb?yb:cy;
+    for(let dir=0;dir<2;dir++)for(let gy=dir?ys+1:ys;dir?gy<=yb:gy>=ya;dir?gy++:gy--){
+      const ry0=gy*GB-1.5,ry1=ry0+GB+3,dyv=uy<ry0?ry0-uy:uy>ry1?uy-ry1:0,dy2=dyv*dyv;
+      if(dy2>bd)break;   // 이 방향의 남은 줄은 더 멂
+      const a=mn[gy],b=mx[gy];if(b<0)continue;
+      if(gy===y0||gy===y1){const xa=x0>a?x0:a,xb=x1<b?x1:b;if(xa>xb)continue;const xs=cx<xa?xa:cx>xb?xb:cx;
+        for(let d2=0;d2<2;d2++)for(let gx=d2?xs+1:xs;d2?gx<=xb:gx>=xa;d2?gx++:gx--){
+          const rx0=gx*GB-1.5,rx1=rx0+GB+3,dxv=ux<rx0?rx0-ux:ux>rx1?ux-rx1:0;if(dxv*dxv+dy2>bd)break;
+          const kk=gy*W+gx,c=g[kk];if(c===undefined)continue;
           for(let i=0;i<c.length;i++){const e=c[i];if(!e.alive)continue;const d=(e.x-ux)**2+(e.y-uy)**2;
             if(d<bd){bd=d;n=0;NE_T[n]=e;NE_K[n++]=kk}else if(d===bd){NE_T[n]=e;NE_K[n++]=kk}}}}
-      else for(let side=0;side<2;side++){const gx=side?x1:x0;if(gx<a||gx>b)continue;const kk=gy*W+gx,c=g[kk];if(c===undefined)continue;
+      else for(let side=0;side<2;side++){const gx=side?x1:x0;if(gx<a||gx>b)continue;
+          const rx0=gx*GB-1.5,rx1=rx0+GB+3,dxv=ux<rx0?rx0-ux:ux>rx1?ux-rx1:0;if(dxv*dxv+dy2>bd)continue;
+          const kk=gy*W+gx,c=g[kk];if(c===undefined)continue;
           for(let i=0;i<c.length;i++){const e=c[i];if(!e.alive)continue;const d=(e.x-ux)**2+(e.y-uy)**2;
             if(d<bd){bd=d;n=0;NE_T[n]=e;NE_K[n++]=kk}else if(d===bd){NE_T[n]=e;NE_K[n++]=kk}}}}
   }
