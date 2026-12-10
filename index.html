@@ -137,6 +137,10 @@ button.on kbd{color:#fff;border-color:#cfe0ff;background:#2a5fb0}
 #mm .radar::after{content:'';position:absolute;inset:14px;border:1px solid #ff6a5a55;border-radius:50%}
 #mm .mmS{font-size:15px;color:#cfd9e6;min-height:22px;position:relative}#mm .mmTip{font-size:12.5px;color:#8a9bb2;max-width:440px;text-align:center;min-height:36px;position:relative}
 #mm button{position:relative}
+.opts{display:flex;flex-direction:column;gap:6px;text-align:left}
+.opt{display:flex;align-items:center;gap:10px;background:#212a35;border-radius:10px;padding:8px 12px;cursor:pointer}
+.opt span{flex:1;min-width:0}.opt b{display:block;font-size:14px}.opt small{color:#9fb0c4;font-size:11.5px}
+.opt input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:#ffc83d}
 #modal,#dlg{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:10;padding:12px}
 #dlg{z-index:40}
 #modal.hidden,#dlg.hidden{display:none}
@@ -246,6 +250,7 @@ header{flex-wrap:wrap;row-gap:6px}
     <button id="importBtn" title="저장 파일을 골라 진도를 불러옵니다">📂<span class="hl"> 열기</span></button><input type="file" id="importFile" accept=".json,application/json" hidden>
     <button id="helpBtn" title="설명서">❓</button>
     <button id="sndBtn" title="효과음 켜기/끄기">🔊</button>
+    <button id="setBtn" title="설정">⚙</button>
     <button id="resetBtn">새 게임</button>
   </header>
   <main>
@@ -423,8 +428,17 @@ let SAVE_KEY=KEY;   // 게스트: KEY, 로그인하면 계정마다 따로
 let storageOK=false;
 function checkStorage(){try{const k=KEY+'.test';localStorage.setItem(k,'1');localStorage.removeItem(k);storageOK=true}catch(e){storageOK=false}}
 let savedAt=0;   // 마지막 저장 시각(ms) — 계정 저장과 이 브라우저 저장 중 최신 것을 고를 때 씀
-function saveData(){const d={},src=PV&&PV.back?Object.assign({},S,PV.back):S;SAVE_FIELDS.forEach(k=>d[k]=src[k]);d.savedAt=savedAt;return d}
-function save(){undoTrack();savedAt=Date.now();if(storageOK){try{localStorage.setItem(SAVE_KEY,JSON.stringify(saveData()))}catch(e){storageOK=false}}cloudQueue();updateSaveLbl()}
+// 저장 형식 버전: 2 = 합체 병사·지형 소개(tseen) 추가. 옛 저장은 불러올 때 고쳐 씀(migrateSave)
+const SAVE_VER=2,GAME_VER='2.0';
+function saveData(){const d={},src=PV&&PV.back?Object.assign({},S,PV.back):S;SAVE_FIELDS.forEach(k=>d[k]=src[k]);d.savedAt=savedAt;d.sv=SAVE_VER;return d}
+let bakAt=0;   // 자동 백업: 5분마다 한 번, 덮어쓰기 전의 저장을 .bak에 남김 (⚙ 설정에서 복원)
+function save(){undoTrack();savedAt=Date.now();if(storageOK){try{
+  if(savedAt-bakAt>300000){const old=localStorage.getItem(SAVE_KEY);if(old){localStorage.setItem(SAVE_KEY+'.bak',old);bakAt=savedAt}}
+  localStorage.setItem(SAVE_KEY,JSON.stringify(saveData()))}catch(e){storageOK=false}}cloudQueue();updateSaveLbl()}
+function migrateSave(d){const v=d.sv|0;
+  if(v<2){if(!Array.isArray(d.tseen))d.tseen=[];}   // 1 → 2: 새 지형은 처음 나올 때 소개 (합체 칸은 armyOk가 채움)
+  if(v>SAVE_VER)console.warn('더 새 버전의 저장 파일',v);
+  return d}
 // ---- 되돌리기 (편성·배치·작전 단계): 저장할 때마다 분대·진 상태가 바뀌었으면 바뀌기 전 상태를 기억 ----
 // 모집 단계로 가거나 전투를 시작하면 비움 (병사 수가 바뀌면 예전 편성이 맞지 않으므로)
 const UNDO={st:[],re:[],base:null,at:0,quiet:false,key:null,last:null};   // key: 이어지는 조작(슬라이더·방향키)은 한 번으로 묶음
@@ -560,7 +574,7 @@ async function cloudInit(){
 }
 function applySave(d){
   if(!d||typeof d!=='object'||!d.army||typeof d.stage!=='number')return false;
-  newGame();SAVE_FIELDS.forEach(k=>{if(d[k]!==undefined&&d[k]!==null)S[k]=d[k]});
+  migrateSave(d);newGame();SAVE_FIELDS.forEach(k=>{if(d[k]!==undefined&&d[k]!==null)S[k]=d[k]});
   S.step=1;S.army=Object.assign(zero(),S.army);S.best=S.best||{};S.lossStreak=S.lossStreak||0;S.campCells=S.campCells||0;
   S.squads=(Array.isArray(S.squads)&&S.squads.length?S.squads:[mkSquad()]).map(q=>Object.assign(mkSquad(),q,{comp:Object.assign(zero(),q.comp),priority:normPrio(q.priority),after:normAfter(q.after)}));
   S.camps=(Array.isArray(S.camps)&&S.camps.length?S.camps:[mkCamp()]).map(c=>Object.assign(mkCamp(),c));
@@ -568,7 +582,7 @@ function applySave(d){
   S.pvp=Object.assign({pts:1000,w:0,l:0,fw:0,fl:0,dw:0,dl:0},S.pvp);S.clear=!!S.clear;if(S.stage>MAX_STAGE){S.stage=MAX_STAGE;S.clear=true;S.sd=null}   // 300 넘는 옛 저장 → 전체 클리어로
   S.rec=Object.assign(mkRec(),S.rec);if(!Array.isArray(S.rec.list))S.rec.list=[];
   S.ach=S.ach&&typeof S.ach==='object'?S.ach:{};S.presets=Array.isArray(S.presets)?S.presets:[];
-  S.daily=Object.assign({last:'',streak:0},S.daily);S.skl=normSkl(S.skl);if(!Array.isArray(S.tseen))S.tseen=TERR_NEW.filter(o=>o.at<S.stage).map(o=>o.k);S.pvp=Object.assign({pts:1000,w:0,l:0},S.pvp);
+  S.daily=Object.assign({last:'',streak:0},S.daily);S.skl=normSkl(S.skl);if(!Array.isArray(S.tseen))S.tseen=[];S.pvp=Object.assign({pts:1000,w:0,l:0},S.pvp);
   return true;
 }
 let localStamp=0,touched=false;   // 이 브라우저에서 불러온 진도의 저장 시각 / 이번 방문에 조작했는지
@@ -1125,7 +1139,7 @@ function mergeBox(){
   if(!mergeOpen(1))return `<div class="box mgb lk">🔒 <b>합체</b> — 스테이지 ${TIER[1].at}에 열려요. 같은 병종 10명을 합쳐 큰 파워 병사 하나로!</div>`;
   const tiers=[1,2,3].filter(m=>mergeOpen(m)),types=ORDER.filter(b=>[0,1,2,3].some(m=>S.army[tk(b,m)]>0));
   let h=`<div class="box mgb"><div class="mh"><b>⏫ 합체</b><button data-act="mrgall" title="모든 병종을 열린 가장 높은 단계까지 10명씩 합칩니다">⏫ 모두 합체</button></div>
-    <div class="muted">같은 병종 10명 → 1명. 병력은 그대로, 전투는 훨씬 가벼워요${tiers.length<3?` · 다음: ${TIER[tiers.length+1].n} (스테이지 ${TIER[tiers.length+1].at})`:''}</div>`;
+    <div class="muted">10명 → 1명${tiers.length<3?` · 다음: ${TIER[tiers.length+1].n} (스테이지 ${TIER[tiers.length+1].at})`:''}</div>`;
   if(!types.length)return h+`<div class="muted">병사를 사면 여기서 합칠 수 있어요.</div></div>`;
   for(const b of types){h+=`<div class="mgr"><div class="mh">${iconSVG(b,BLUE,18)} <b>${TYPES[b].name}</b> <span class="n">${S.army[b]}</span><button data-act="mrgt" data-t="${b}" title="${TYPES[b].name}을(를) 가장 높은 단계까지 모두 합침">⏫ 전부</button></div><div class="mt">`;
     for(const m of tiers){const t=tk(b,m),can=S.army[tk(b,m-1)]>=10;
@@ -2523,10 +2537,16 @@ function showResult(win,why){
     ${newCamp?`<div class="box" style="border:1px solid #7fb0ee88;display:flex;gap:10px;align-items:center">${campIcon(34)}<div>🔓 <b>진 해제!</b> <span class="cost">${CAMP_PACK}칸 ${CAMP_PRICE}원</span><div class="muted" style="margin:2px 0 0">① 모집에서 진을 사서 ② 편성·배치의 "진 치기"로 가운데 땅에 설치하면 배치 구역이 넓어져요. 이제 적도 진을 쳐요.</div></div></div>`:''}
     ${achHtml(got)}
     ${allClear?`<div class="box rankup" style="border-color:#ffe066"><div style="font-size:34px">🏆</div><b style="color:#ffe066;font-size:20px">전체 클리어! 스테이지 ${MAX_STAGE}까지 모두 정복했어요</b><div class="muted" style="margin:2px 0 0">이제 PvP에서 실력을 겨뤄 보세요. 마지막 스테이지는 계속 다시 도전할 수 있어요.</div></div>`:''}
-    <button class="primary big" id="contBtn">${win?(st<MAX_STAGE?'다음 스테이지 →':'마지막 스테이지 다시 하기'):'다시 도전 (같은 적군)'}</button></div>`;
+    <button class="primary big" id="contBtn">${win?(st<MAX_STAGE?'다음 스테이지 →':'마지막 스테이지 다시 하기'):'다시 도전 (같은 적군)'}</button>
+    <button id="shareBtn" style="margin-top:8px">📤 결과 공유</button></div>`;
   m.classList.remove('hidden');jingle(rankUp||allClear?'rank':win?'win':'lose');if(got.length&&!rankUp)setTimeout(()=>jingle('ach'),900);
   $('#contBtn').onclick=()=>{m.classList.add('hidden');B=null;S.step=1;ensureStage();renderPanel();save()};
+  $('#shareBtn').onclick=()=>shareText(`도형 전쟁 스테이지 ${st} ${win?'승리 '+'★'.repeat(stars):'패배'} · ${rankOf(rankSt()).icon} ${rankOf(rankSt()).name}`);
 }
+// 공유: 휴대폰 공유 창(Web Share) → 안 되면 클립보드
+async function shareText(text){const url=IN_ARTIFACT?'':SITE_URL;
+  try{if(navigator.share){await navigator.share({title:'도형 전쟁',text,url:url||undefined});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(text+(url?' '+url:''));toast('📋 복사했어요 — 붙여 넣어 공유하세요')}catch(e){toast('공유하지 못했어요')}}
 
 // ================= 보스 스테이지 · 전적 · 업적 · 출석 =================
 const isBoss=st=>st%10===0;                               // 10, 20, 30… 스테이지는 보스
@@ -2603,7 +2623,7 @@ function presetBox(){
   for(let i=0;i<r.slots;i++){const p=S.presets[i];
     h+=`<div class="trow" style="gap:4px"><span style="flex:1;font-size:12.5px">${i+1}. ${p?`<b>${esc(p.name)}</b> · ${p.n}명 · 분대 ${p.squads.length}`:'<span class="muted">비어 있음</span>'}</span>
       <button data-act="psave" data-i="${i}">저장</button><button data-act="pload" data-i="${i}" ${p?'':'disabled'}>불러오기</button>${p?`<button data-act="pdel" data-i="${i}" title="이 슬롯 비우기">✕</button>`:''}</div>`}
-  return h+`<div class="muted" style="margin:4px 0 0">분대 편성·대형·배치·진·작전(우선 대상·깃발)을 통째로 저장해요. 불러올 때 병사가 모자라면 있는 만큼만 넣어요.</div></div>`;
+  return h+`</div>`;
 }
 function presetSave(i){
   if(i>=rankOf(rankSt()).slots)return;
@@ -2904,7 +2924,7 @@ function terrLegend(){if(!F)return'';const seen=new Uint8Array(16);for(const t o
   return `<div class="legend tl">${F.pvp?'':`<b>${B0.icon} ${B0.name}</b> `}${out.join('')}</div>`}
 function panelShop(){
   const base=stageBase(S.stage);
-  let h=`${!PV&&isBoss(S.stage)?'<div class="box" style="border:1px solid #ff6b5b;background:#3a1f24">👹 <b>보스 스테이지!</b> 적이 15% 더 강하지만 보상이 2배예요.</div>':''}<h2>① 병사 모집</h2>${!PV&&S.money>=30?'<div class="box" style="font-size:12.5px;color:#ffd27a">💡 남은 돈도 적군 규모에 그대로 반영돼요 (다 쓴 것으로 계산). 출전 전에 다 쓰는 게 유리해요.</div>':''}<p class="muted">보유한 돈으로 병사를 구매하세요. 판매하면 전액 환불됩니다. 한 번 뽑은 병사는 전투에서 쓰러져도 다음 전투에 다시 출전합니다.</p>`;
+  let h=`${!PV&&isBoss(S.stage)?'<div class="box" style="border:1px solid #ff6b5b;background:#3a1f24">👹 <b>보스 스테이지!</b> 적이 15% 더 강하지만 보상이 2배예요.</div>':''}<h2>① 병사 모집</h2>${!PV&&S.money>=30?'<div class="box" style="font-size:12.5px;color:#ffd27a">💡 남은 돈도 적군 규모에 반영돼요 — 다 쓰고 출전하세요</div>':''}`;
   for(const t of ORDER){const d=TYPES[t];
     const rng=d.aoe?`범위 ${d.aoe}`:`사거리 ${d.range}`;
     if(!isUnlocked(t)){h+=`<div class="card locked"><div>${iconSVG(t,'#59636f',34)}</div><div class="info"><div class="nm">🔒 ${d.name}<span class="cost">${d.cost}원</span></div>
@@ -2922,12 +2942,9 @@ function panelShop(){
     ${joinChk()}`;
   h+=mergeBox();
   if(PV)return h+pvpShopInfo();
-  h+=skillShop()+evtBox()+`<div class="box"><b>적군 정보 · 스테이지 ${S.stage}</b> <span class="muted">(${sumw(F.ecomp)}명 · 우리 ${sumw(S.army)}명)</span>${compChips(enemyNow(),RED)}<div class="muted" style="margin:4px 0 0">이 스테이지 적군은 스테이지를 시작할 때 가진 병력·돈에 맞춰 너무 쉽거나 어렵지 않게 짜였고, 다시 도전해도 바뀌지 않아요.</div>
-    <div class="muted" style="margin:6px 0 0">지형: ${terrainList()}<br>보상: ★ ${base}원 · ★★ ${Math.round(base*1.5)}원 · ★★★ ${base*2}원<br>패배해도: ${Math.round(base*0.3)}원 + 쓰러뜨린 적 가치의 10% + 연패 보너스 (최대 ${Math.round(base*0.8)}원)</div></div>
+  h+=skillShop()+evtBox()+`<div class="box"><b>적군 정보 · 스테이지 ${S.stage}</b> <span class="muted">(${sumw(F.ecomp)}명 · 우리 ${sumw(S.army)}명)</span>${compChips(enemyNow(),RED)}
+    <div class="muted" style="margin:6px 0 0">보상 ★ ${base} · ★★ ${Math.round(base*1.5)} · ★★★ ${base*2}원 · 패배해도 ${Math.round(base*0.3)}원+ · 👑 왕관 ${F.crowns[0].maxHp}</div></div>
     ${terrLegend()}
-    <div class="box">👑 <b>왕관 규칙</b> — 전쟁터 양 끝 가운데에 5×5 왕관이 있어요 (공격은 안 함). 체력은 랭크마다 달라요 — 지금 ${rankOf(rankSt()).icon} ${rankOf(rankSt()).name}: <b>${F.crowns[0].maxHp}</b>.
-    <b>상대 왕관을 부수면 승리</b>, 우리 왕관이 부서지면 군대가 남아 있어도 패배합니다. 적을 모두 쓰러뜨리면 남은 병사들이 알아서 적 왕관으로 향해요.
-    <span class="muted">제한 시간 ${Math.round(TIME_LIMIT/60)}분이 끝나면 왕관 체력이 더 많이 남은 쪽이 이깁니다.</span></div>
     <button class="primary big" data-act="step" data-v="2">분대 편성 →</button>
     <button class="big" data-act="quickgo" style="margin-top:6px" ${sumc(S.army)?'':'disabled'}>⚡ 편성·진·배치·작전까지 자동으로 하고 작전 화면으로</button>`;
   return h;
@@ -2989,7 +3006,7 @@ function panelSquads(){
       <div class="row"><button data-act="preset" data-v="line" title="옆으로 길게 늘어선 방어선">▮ 전열형</button><button data-act="preset" data-v="square" title="정사각형 덩어리">■ 방진형</button><button data-act="preset" data-v="column" title="앞뒤로 긴 돌파 대형">▬ 종대형</button><button data-act="rotate" title="가로↔세로 돌리기 (R)">↻</button><span style="flex:1"></span><button data-act="unplace">배치 해제</button></div>
       ${fm.n>1?`<div class="row"><button data-act="split" title="병종마다 절반씩 떼어 새 분대를 만들고 바로 옆에 배치합니다 (명령·깃발도 그대로)">✂ 반으로 나누기</button></div>`:''}`}
     h+=`</div>`}
-  h+=`<p class="muted">파란 구역이나 우리 진(연한 파랑) 위를 클릭하면 선택한 분대가 그 자리에 배치되고, 분대를 끌어서 옮길 수 있어요. 빨간 구역은 적의 배치입니다. 분대(적 분대도) 위에 마우스를 올리면 구성이 보여요.</p>${keysHelp()}`;
+  h+=`<p class="muted">파란 구역·우리 진을 클릭해 배치 · 끌어서 이동 · 마우스를 올리면 구성</p>${keysHelp()}`;
   return h+navSquads();
 }
 function keysHelp(){return `<details class="keys"><summary>⌨ 직접 배치 단축키</summary><div class="muted">
@@ -3568,6 +3585,7 @@ function frame(now){
   else if(B&&B.rateM)B.rateM=null;
   requestAnimationFrame(frame);   // 먼저 다음 프레임을 예약해 두어, 그리기 오류가 나도 화면이 멈추지 않게
   if(S.step===4&&B){battleSfx();skbarTick()}
+  wakeTick(now);
   if(SPL.on||(S.step!==4&&titleShown()))return;   // 시작·첫 화면에 가려져 있으면 전쟁터를 그리지 않음 (첫 화면 렉의 원인이었음)
   draw();
 }
@@ -3628,6 +3646,7 @@ $('#tBottom').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;cons
 $('#homeBtn').onclick=()=>{if(S.step===4&&B&&!B.over){toast('전투 중에는 첫 화면으로 갈 수 없어요');return}if(PV)endPvp();showTitle('menu')};
 $('#rankBtn').onclick=()=>openProfile();
 $('#helpBtn').onclick=()=>openGuide(0);
+$('#setBtn').onclick=()=>openSettings();
 function updateRankBtn(){const b=$('#rankBtn');if(!b)return;const r=rankOf(rankSt());b.innerHTML=`${r.icon} ${r.label}`;b.style.color=r.color;b.style.borderColor=r.color+'88'}
 // 배경: 파랑·빨강 도형 군대가 양쪽 왕관에서 나와 싸우는 장면
 function titleFrame(now){
@@ -3699,7 +3718,9 @@ const GUIDE=[
   ['🧭 진행 순서',`<ul class="gl"><li><b>① 모집</b> — 돈으로 병사를 사요. 쓰러진 병사도 다음 전투에 돌아와요. 처음엔 <b>보병</b>만 있고, 스테이지 2부터 한 스테이지마다 병종이 하나씩 🔓 열려요. <b>진</b>은 스테이지 ${CAMP_UNLOCK}부터.</li><li><b>② 편성·배치</b> — 병사를 분대로 나누고 파란 구역(또는 우리 진)에 놓아요.</li>
     <li><b>③ 작전</b> — 분대마다 깃발을 꽂고 우선 공격 대상(👑 적 왕관도 가능)을 정해요.</li><li><b>④ 전투</b> — ⚔ 공격 개시! 2·3배속으로 볼 수 있어요. 병사가 3,000명 넘는 큰 전투는 '🧮 큰 전투 간소화'가 켜져 있으면 더 빨리 진행돼요.</li></ul>
     <div class="box">⚡ 귀찮으면 <b>① 모집</b> 화면의 <b>"편성·진·배치·작전까지 자동으로"</b> 버튼 하나로 준비 끝!</div>`],
-  ['🪖 병종',`<div class="gu">${ORDER.map(t=>`<div>${iconSVG(t,BLUE,26)}<b>${TYPES[t].name}</b> <span class="cost">${TYPES[t].cost}원</span><small>${TYPES[t].desc}</small></div>`).join('')}</div>`],
+  ['🪖 병종 · 모집',`<ul class="gl"><li>돈으로 병사를 사요. 팔면 전액 환불되고, 한 번 뽑은 병사는 쓰러져도 다음 전투에 다시 나와요.</li>
+    <li>적군은 스테이지를 시작할 때 가진 병력·돈에 맞춰 짜이고 다시 도전해도 바뀌지 않아요 — <b>남은 돈도 다 쓴 것으로 계산</b>하니 출전 전에 다 쓰세요.</li>
+    <li>패배해도 기본 보상 + 쓰러뜨린 적 가치의 10% + 연패할수록 커지는 보너스를 받아요.</li></ul><div class="gu">${ORDER.map(t=>`<div>${iconSVG(t,BLUE,26)}<b>${TYPES[t].name}</b> <span class="cost">${TYPES[t].cost}원</span><small>${TYPES[t].desc}</small></div>`).join('')}</div>`],
   ['⏫ 합체',`<ul class="gl"><li>① 모집의 <b>⏫ 합체</b>에서 같은 병종 <b>10명 → 파워</b> (스테이지 ${TIER[1].at}), <b>파워 10 → 슈퍼</b> (${TIER[2].at}, 흰 왕관), <b>슈퍼 10 → 울트라</b> (${TIER[3].at}, 금 왕관).</li>
     <li>한 단계마다 체력·공격 ×11, 사거리 2배. 몸은 10명이 서 있던 넓이만큼 커져서 넓은 길로만 다녀요.</li>
     <li>작은 적 하나를 쓰러뜨리고 남은 피해는 옆 적에게 이어져요. 언제든 − 버튼으로 다시 풀 수 있어요.</li>
@@ -3714,16 +3735,63 @@ const GUIDE=[
     <div class="muted">단축키: Tab 옆 패널 접기 · Shift+드래그 분대 한꺼번에 이동 · 마우스 휠 확대 · 전투 중 2·3 속도, P 일시정지 · 확대하면 미니맵을 눌러 이동</div>`],
   ['🎮 직접 지휘하기',`<ul class="gl"><li><b>직접 배치</b> — Ctrl+클릭(또는 Ctrl+빈 곳 끌기)으로 분대 여러 개를 고르고 함께 끌거나 방향키로 옮겨요. <b>앞줄 맞추기 · 위아래 고르게 · 합치기 · 같은 편성 하나 더</b> 버튼, <b>R</b> 대형 돌리기, <b>Ctrl+Z</b> 되돌리기.</li>
     <li>분대(적 분대도) 위에 마우스를 올리면 구성이 보여요. 여러 분대를 고르고 깃발을 꽂으면 대형을 유지한 채 함께 이동해요.</li>
+    <li><b>📦 부대 저장</b> — 분대 편성·대형·배치·진·작전(우선 대상·깃발)을 통째로 저장해요. 불러올 때 병사가 모자라면 있는 만큼만 넣어요.</li>
     <li><b>지휘관 기술</b> (스테이지 ${SKILL_UNLOCK}부터 하나씩 열림) — 전쟁터 아래 기술 막대를 누르거나 단축키. 쓰고 나면 등급마다 재사용 대기 (${SKG.map(g=>`<b style="color:${g[1]}">${g[0]}</b> ${g[2]}초`).join(' · ')}). ① 모집에서 돈으로 20레벨까지 강화 (피해·지속·범위 증가).<br>
       ${SKK.map(k=>{const s=SKILLS[k];return `${s.icon} <b>${s.name}</b> <span style="color:${SKG[s.g][1]}">${SKG[s.g][0]}</span> · 스테이지 ${s.at} · ${s.key} — ${s.desc}`}).join('<br>')}</li>
     <li><b>전장 상황</b> (스테이지 ${EVENT_FROM}부터) — 🌫 안개 · 🌧 폭우 · 🌬 순풍 · 🌪 맞바람 · 💪 정예 적군 · 💰 보급. 어려운 상황일수록 이기면 보상이 커져요.</li>
     <li>⚠ <b>적 지휘관</b>은 병종과 기술을 우리보다 <b>한 스테이지 먼저</b> 얻어요. 적이 기술을 쓰면 화면 가운데에 크게 알려 주고, 땅을 노리는 기술은 붉은 원으로 3초 전에 경고해요 — 피하거나 🛡 방패벽으로 막으세요.</li></ul>`]];
+// ================= 설정 · 오류 기록 · 화면 꺼짐 방지 · 앱 설치 =================
+const OPT={splash:true,wake:true};try{const o=JSON.parse(localStorage.getItem(KEY+'.opt')||'{}');Object.assign(OPT,o)}catch(e){}
+const optSave=()=>{try{localStorage.setItem(KEY+'.opt',JSON.stringify(OPT))}catch(e){}};
+const ERRS=[];
+function logErr(m){m=String(m||'오류');if(/ResizeObserver|ERR_UNSUPPORTED_ESM/.test(m))return;ERRS.push(new Date().toTimeString().slice(0,8)+' '+m.slice(0,300));if(ERRS.length>30)ERRS.shift();
+  if(!logErr.t||Date.now()-logErr.t>60000){logErr.t=Date.now();try{toast('⚠ 오류가 났어요 — ⚙ 설정에서 오류 기록을 복사할 수 있어요')}catch(e){}}}
+const WAKE={lock:null,t:0};
+function wakeTick(now){if(now-WAKE.t<2000)return;WAKE.t=now;const want=OPT.wake&&S.step===4&&!!B&&!B.over&&!document.hidden;
+  try{if(want&&!WAKE.lock&&navigator.wakeLock){WAKE.lock='wait';navigator.wakeLock.request('screen').then(l=>{WAKE.lock=l;l.addEventListener('release',()=>{if(WAKE.lock===l)WAKE.lock=null})}).catch(()=>{WAKE.lock=null})}
+    else if(!want&&WAKE.lock&&WAKE.lock!=='wait'){const l=WAKE.lock;WAKE.lock=null;l.release().catch(()=>{})}}catch(e){}}
+let PWA_EVT=null;
+function pwaInit(){if(IN_ARTIFACT||typeof location==='undefined'||location.protocol!=='https:')return;   // GitHub Pages 같은 https 사이트에서만
+  try{const add=(tag,at)=>{const e=document.createElement(tag);for(const k in at)e.setAttribute(k,at[k]);document.head.appendChild(e)};
+    add('link',{rel:'manifest',href:'manifest.webmanifest'});add('link',{rel:'icon',href:'icon-192.png'});add('link',{rel:'apple-touch-icon',href:'icon-192.png'});add('meta',{name:'theme-color',content:'#141b26'});
+    if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(e=>console.warn('오프라인 준비 실패',e));
+    window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();PWA_EVT=e})}catch(e){}}
+function bakInfo(){try{const b=JSON.parse(localStorage.getItem(SAVE_KEY+'.bak')||'null');return b&&typeof b.stage==='number'?b:null}catch(e){return null}}
+function openSettings(){
+  const b=bakInfo(),pct=Math.round(VOL*100),fs=!!document.fullscreenElement,row=(k,on,t,sub)=>`<label class="opt"><input type="checkbox" data-o="${k}" ${on?'checked':''}><span><b>${t}</b><small>${sub}</small></span></label>`;
+  dialog(`<h2 style="margin:0 0 10px">⚙ 설정</h2><div class="opts">
+    <div class="opt"><span><b>🔊 효과음</b><small>크기 <span id="volV">${pct}</span>%</small></span><input type="range" id="volR" min="0" max="100" value="${pct}" style="flex:1"><input type="checkbox" data-o="snd" ${soundOn?'checked':''} title="켜기/끄기"></div>
+    ${row('gpu',GPU.on,'⚡ GPU 그리기','WebGL로 병사를 그려 큰 전투도 부드럽게 · 화면이 이상하면 끄세요')}
+    ${row('wk',SIM.on,'🧵 별도 스레드 계산','전투 계산을 다른 코어에서 · 화면이 덜 끊겨요')}
+    ${row('lod',LODON,'🪶 큰 전투 간소화',`${LOD_N.toLocaleString()}명 넘는 전투에서 멀리 행군 중인 병사는 덜 자주 계산`)}
+    ${row('splash',OPT.splash,'🎬 시작 화면','켤 때 회사·엔진 로고와 불러오기 바')}
+    ${row('wake',OPT.wake,'☀ 전투 중 화면 꺼짐 방지','지원하는 브라우저에서만')}
+    <div class="row" style="margin-top:6px"><button data-r="fs">${fs?'🗗 전체 화면 끄기':'⛶ 전체 화면'}</button>${PWA_EVT?'<button data-r="install">📲 앱으로 설치</button>':''}
+      <button data-r="bak" ${b?'':'disabled'}>⏪ 백업에서 복원${b?` (스테이지 ${b.stage})`:''}</button></div>
+    <div class="row"><button data-r="errs">🐞 오류 기록 복사 (${ERRS.length})</button></div>
+    <div class="muted" style="font-size:11.5px;margin-top:4px">도형 전쟁 ${GAME_VER} · 저장 형식 ${SAVE_VER} · ${gpuActive()?'WebGL':'Canvas'} · ${SIM.on&&SIM.ok!==false?'워커 계산':'화면 계산'}</div></div>
+    <div class="row" style="justify-content:center;margin-top:8px"><button class="primary" data-r="ok">닫기</button></div>`,(r,d)=>{
+    if(r==='fs'){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){toast('전체 화면을 쓸 수 없어요')}return}
+    if(r==='install'&&PWA_EVT){PWA_EVT.prompt();PWA_EVT.userChoice.finally(()=>PWA_EVT=null);return}
+    if(r==='errs'){const t=ERRS.join('\n')||'오류 없음';try{navigator.clipboard.writeText(`도형 전쟁 ${GAME_VER} · ${navigator.userAgent}\n${t}`).then(()=>toast('📋 오류 기록을 복사했어요'),()=>toast('복사하지 못했어요'))}catch(e){}return false}
+    if(r==='bak'){const bb=bakInfo();if(!bb)return false;ask(`5분마다 남기는 자동 백업(스테이지 ${bb.stage})으로 되돌릴까요?<br>지금 진행은 사라져요.`,'복원').then(ok=>{if(!ok)return;
+      touched=true;PV=null;applySave(bb);B=null;drag=null;ensureStage();renderPanel();save();toast('⏪ 백업에서 복원했어요')});return}
+  },'wide');
+  const d=$('#dlg');
+  $('#volR').oninput=e=>{VOL=clamp(+e.target.value/100,0,1);$('#volV').textContent=Math.round(VOL*100);try{localStorage.setItem(KEY+'.vol',String(VOL))}catch(e){}};
+  $('#volR').onchange=()=>sfx('buy');
+  d.querySelectorAll('[data-o]').forEach(el=>el.onchange=()=>{const k=el.dataset.o,v=el.checked;
+    if(k==='snd'){soundOn=v;try{localStorage.setItem(KEY+'.snd',v?'1':'0')}catch(e){}updateSndBtn()}
+    else if(k==='gpu'){if(GPU.on!==v)act('gpu',{})}else if(k==='wk'){if(SIM.on!==v)act('wk',{})}else if(k==='lod'){if(LODON!==v)act('lod',{})}
+    else{OPT[k]=v;optSave()}});
+}
 // ================= 시작 화면: 회사 로고 → 엔진 로고 → 불러오기 바 → 첫 화면 =================
 // 그동안 그래픽 엔진(PixiJS)·전투 계산 스레드·글꼴·서버 연결을 실제로 준비하고, 진행 바는 그 상태를 보여 줌. 클릭·키로 건너뜀
 const SPL={on:false,t0:0,font:0,done:false,raf:0};
 function splashTasks(){return[['글꼴',SPL.font],['그래픽 엔진 (WebGL)',!GPU.on||GPU.state==='ready'||GPU.state==='fail'?1:GPU.state==='loading'?0.5:0],
   ['전투 계산 스레드',!SIM.on||SIM.w||SIM.ok===false?1:0],['저장된 진도',1],['서버 연결',!FB_CONFIG||IN_ARTIFACT||AUTH.ready?1:0.3]]}
 function splashStart(){const el=$('#splash');if(!el||!document.body)return;
+  if(!OPT.splash){gpuLoad();return}
   SPL.on=true;SPL.t0=performance.now();el.classList.remove('hidden');
   try{document.fonts&&document.fonts.ready?document.fonts.ready.then(()=>SPL.font=1):SPL.font=1}catch(e){SPL.font=1}
   setTimeout(()=>{if(SPL.font<1)SPL.font=1},1500);
@@ -3770,7 +3838,9 @@ function openGuide(p){
     r=>{if(r==='next'||r==='prev'){setTimeout(()=>openGuide(p+(r==='next'?1:-1)),0);return false}},'wide');
 }
 if(typeof IN_WORKER==='undefined'){   // 전투 계산 워커 안에서는 화면을 준비하지 않음
-load();ensureStage();setPanel(panelOpen);updateSndBtn();updateSaveLbl();renderPanel();requestAnimationFrame(frame);splashStart();showTitle('start');authInit();
+window.addEventListener('error',e=>logErr((e.message||'오류')+(e.lineno?' @'+e.lineno+':'+(e.colno||0):'')));
+window.addEventListener('unhandledrejection',e=>{const r=e.reason;if(r&&r.code==='ERR_UNSUPPORTED_ESM_URL_SCHEME')return;logErr('promise: '+((r&&r.message)||r))});
+load();ensureStage();setPanel(panelOpen);updateSndBtn();updateSaveLbl();renderPanel();requestAnimationFrame(frame);splashStart();showTitle('start');authInit();pwaInit();
 setTimeout(gpuLoad,800);   // GPU 그리기 준비 (첫 화면을 먼저 띄운 뒤)
 setTimeout(()=>{if(SIM.on)simWorker()},1500);   // 전투 계산 워커도 미리 만들어 둠
 }
