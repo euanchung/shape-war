@@ -3758,7 +3758,9 @@ function simCtl(){if(!SIM.active||!B)return;const c=simCtlOf(),s=JSON.stringify(
 function simStop(){if(SIM.w&&SIM.active)SIM.w.postMessage({t:'stop'});SIM.active=false}
 function simLerp(now){   // 받은 두 결과 사이를 부드럽게 (병사 위치만)
   const ip=SIM.ip;if(!ip||!B||ip.gen!==SIM.gen||ip.a>=1)return;
-  const a=Math.min(1,(now-ip.t0)/ip.iv),us=B.units,px=ip.px,py=ip.py,tx=ip.tx,ty=ip.ty;ip.a=a;
+  // a는 0~1로 묶음: 화면 프레임 시각(requestAnimationFrame의 now)이 결과를 받은 시각보다 앞설 수 있는데, 그러면 a가 음수가 되어
+  // 병사마다 움직이던 반대쪽으로 튀었음 → 전투 시작·기술 사용처럼 잠깐 멈췄다 결과가 몰려올 때 '사방으로 퍼졌다 모이는' 것처럼 보였음
+  const a=Math.max(0,Math.min(1,(now-ip.t0)/ip.iv)),us=B.units,px=ip.px,py=ip.py,tx=ip.tx,ty=ip.ty;ip.a=a;
   for(let i=0;i<ip.n;i++){const u=us[i];u.x=px[i]+(tx[i]-px[i])*a;u.y=py[i]+(ty[i]-py[i])*a}
 }
 function simBroken(msg){
@@ -3771,7 +3773,7 @@ function simApply(m){
   if(!B||!SIM.active||m.gen!==SIM.gen)return;
   const us=B.units,U=m.U,N=Math.min(us.length,U.length/6),now=performance.now();
   let ip=SIM.ip;if(!ip||ip.gen!==SIM.gen||ip.px.length<N){ip=SIM.ip={gen:SIM.gen,px:new Float32Array(N),py:new Float32Array(N),tx:new Float32Array(N),ty:new Float32Array(N),t0:now,iv:50,a:1,n:N}}
-  else{const gap=now-ip.t0;ip.iv=Math.max(16,Math.min(200,ip.iv*0.7+gap*0.3))}   // 결과가 오는 간격 (평균)
+  else{const gap=now-ip.t0;if(gap>=8)ip.iv=Math.max(16,Math.min(200,ip.iv*0.7+gap*0.3))}   // 결과가 오는 간격 (평균). 잠깐 멈췄다 한꺼번에 몰려온 결과(간격 ≈0)는 세지 않음
   ip.t0=now;ip.a=0;ip.n=N;
   for(let i=0;i<N;i++){const u=us[i],o=i*6;ip.px[i]=u.x;ip.py[i]=u.y;ip.tx[i]=U[o];ip.ty[i]=U[o+1];u.hp=U[o+2];u.flash=U[o+3];u.face=U[o+4];u.alive=U[o+5]>0}
   B.rate=m.rate;try{SIM.w.postMessage({t:'buf',U},[U.buffer])}catch(e){}   // 다 읽은 버퍼는 워커에 돌려줌
@@ -3840,7 +3842,7 @@ function skipKick(){
 function frame(now){
   const dt=Math.min(0.1,(now-last)/1000);last=now;
   if(SIM.active&&B){simCtl();if(performance.now()-SIM.last>8000&&!document.hidden)simBroken('별도 스레드 계산이 응답하지 않아 화면에서 이어서 계산할게요')}
-  if(B&&SIM.ip)simLerp(now);
+  if(B&&SIM.ip)simLerp(performance.now());   // 프레임 시작 시각이 아니라 지금 시각 (결과를 받은 시각과 같은 시계)
   if(S.step===4&&B&&!B.over&&!B.paused){const h=1/30;
     if(SIM.active||B.skip)acc=0;   // 워커가 계산 중이면 화면은 그리기만   // ⏭ 끝까지 빨리는 skipPump가 따로 돌림 (화면은 계속 그림)
     else{acc+=dt*B.speed*TIME_SCALE;let n=0;const t0=performance.now();
