@@ -104,6 +104,39 @@ button.on kbd{color:#fff;border-color:#cfe0ff;background:#2a5fb0}
 .legend.tl{display:flex;flex-wrap:wrap;gap:3px 12px}.legend.tl span{white-space:nowrap}
 .tintro{display:flex;gap:14px;align-items:center;text-align:left;margin:8px 0 14px}.tintro .sw{width:64px;height:64px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;font-size:34px;box-shadow:inset 0 -8px 0 #0003,0 4px 10px #0006}
 .tintro .gd{margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#splash{position:fixed;inset:0;z-index:50;background:radial-gradient(ellipse at 50% 45%,#162133 0%,#07090d 72%);display:flex;align-items:center;justify-content:center;transition:opacity .45s;cursor:pointer;user-select:none}
+#splash.hidden{display:none}#splash.out{opacity:0;pointer-events:none}
+#splash .spc{position:absolute;left:50%;top:50%;display:flex;flex-direction:column;align-items:center;gap:10px;opacity:0;transform:translate(-50%,-50%) scale(.93);transition:opacity .4s,transform 1.6s cubic-bezier(.2,.7,.2,1);white-space:nowrap}
+#splash .spc.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.spLogo{width:min(150px,34vw);filter:drop-shadow(0 8px 28px #5fa8ff55)}
+.spName{font-size:clamp(30px,5vw,46px);font-weight:900;letter-spacing:.14em;color:#eef3fa;margin-left:.14em}
+.spSub{font-size:12px;letter-spacing:.6em;color:#8fa3bd;margin-left:.6em}
+.spEng{display:flex;align-items:center;gap:18px;text-align:left}.spGear{width:min(92px,22vw);animation:spg 6s linear infinite;filter:drop-shadow(0 6px 20px #ffd34d44)}
+@keyframes spg{to{transform:rotate(360deg)}}
+.spEng b{font-size:clamp(24px,3.6vw,34px);color:#fff;letter-spacing:.08em}.spEng small{display:block;color:#8fa3bd;font-size:13px;margin-top:5px}
+.spLoad{position:absolute;bottom:13vh;width:min(440px,72vw);opacity:0;transition:opacity .35s}.spLoad.on{opacity:1}
+.spBar{height:9px;border-radius:99px;background:#ffffff14;overflow:hidden;box-shadow:inset 0 1px 3px #000a}
+.spBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5fa8ff,#ffd34d,#ff6f5e);border-radius:99px;transition:width .25s}
+.spTxt{display:flex;justify-content:space-between;color:#9fb0c4;font-size:12.5px;margin-top:8px}
+.spSkip{position:absolute;bottom:4vh;color:#56647a;font-size:12px}
+#mm{position:fixed;inset:0;z-index:35;background:radial-gradient(ellipse at 50% 40%,#22324a 0%,#0e141d 60%,#07090d 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;color:#e8ecf2;overflow:hidden;padding:16px}
+#mm.hidden{display:none}
+#mm .mmBg{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(115deg,transparent 0 38px,#ffffff07 38px 40px)}
+#mm .mmT{font-size:14px;letter-spacing:.45em;color:#ffd34d;font-weight:800;position:relative}
+#mm .mmRow{display:flex;align-items:center;gap:clamp(14px,5vw,60px);position:relative}
+#mm .mmCard{width:clamp(140px,22vw,210px);padding:22px 12px;border-radius:18px;text-align:center;background:#162236e6;border:2px solid #3b4d68;box-shadow:0 14px 40px #0008}
+#mm .mmCard.me{border-color:#5b9bff;animation:mmin .5s cubic-bezier(.2,1.4,.4,1)}#mm .mmCard.op{border-color:#ff6a5a66}
+#mm.found .mmCard.op{border-color:#ff6a5a;animation:mmin .5s cubic-bezier(.2,1.4,.4,1)}
+@keyframes mmin{from{transform:translateY(24px) scale(.9);opacity:0}}
+#mm .mmAv{width:78px;height:78px;margin:0 auto 10px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:40px;background:#0d1522;box-shadow:inset 0 -6px 0 #0006,0 0 0 3px #ffffff10}
+#mm .mmN{font-size:19px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mm .mmR{font-size:13px;margin-top:4px}#mm .mmP{font-size:12px;color:#9fb0c4;margin-top:2px}
+#mm .mmVs{font-size:clamp(40px,7vw,70px);font-weight:900;color:#fff;text-shadow:0 0 24px #ffd34d,0 4px 0 #b06a00;transform:scale(.7);opacity:.3;transition:transform .35s cubic-bezier(.3,1.9,.5,1),opacity .3s}
+#mm.found .mmVs{transform:scale(1.15);opacity:1}
+#mm .radar{position:relative;width:78px;height:78px;margin:0 auto 10px;border-radius:50%;background:#0d1522;overflow:hidden;box-shadow:0 0 0 3px #ff6a5a22}
+#mm .radar::before{content:'';position:absolute;inset:0;background:conic-gradient(from 0deg,#ff6a5a99,transparent 28%);animation:spg 1.3s linear infinite;border-radius:50%}
+#mm .radar::after{content:'';position:absolute;inset:14px;border:1px solid #ff6a5a55;border-radius:50%}
+#mm .mmS{font-size:15px;color:#cfd9e6;min-height:22px;position:relative}#mm .mmTip{font-size:12.5px;color:#8a9bb2;max-width:440px;text-align:center;min-height:36px;position:relative}
+#mm button{position:relative}
 #modal,#dlg{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:10;padding:12px}
 #dlg{z-index:40}
 #modal.hidden,#dlg.hidden{display:none}
@@ -168,7 +201,8 @@ header{flex-wrap:wrap;row-gap:6px}
 #title.hidden{display:none}
 #titleCv{position:absolute;inset:0;width:100%;height:100%}
 .tTop,.tBottom{position:relative;z-index:1;text-align:center}
-.tCrown{width:clamp(64px,8vw,100px);display:block;margin:0 auto 4px;filter:drop-shadow(0 4px 18px #ffb02088);animation:tbob 3.2s ease-in-out infinite}
+.tCrown{width:clamp(64px,8vw,100px);display:block;margin:0 auto 4px;filter:drop-shadow(0 4px 18px #ffb02088);animation:tbob 3.2s ease-in-out infinite;will-change:transform}
+.tTop{will-change:transform}
 @keyframes tbob{50%{transform:translateY(-9px) rotate(-2deg)}}
 .tName{margin:0;font-size:clamp(56px,11vw,132px);font-weight:900;letter-spacing:-3px;line-height:1.02;
   background:linear-gradient(90deg,#5fa8ff 0%,#dfeaff 46%,#ffe1dc 54%,#ff6f5e 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 8px 26px #000a)}
@@ -176,9 +210,10 @@ header{flex-wrap:wrap;row-gap:6px}
 .tTag{color:#b9c6d8;margin-top:12px;font-size:clamp(13px,1.8vw,17px)}
 .tBottom{display:flex;flex-direction:column;align-items:center;gap:11px}
 #title .tBtn{min-width:270px;padding:15px 34px;font-size:20px;font-weight:900;border-radius:999px;border:none;color:#2a1a00;letter-spacing:1px;
-  background:linear-gradient(180deg,#ffe07a,#f0a020);box-shadow:0 10px 34px #f0a02066,inset 0 -3px 0 #0002;transition:transform .15s,box-shadow .15s;animation:tglow 2.4s ease-in-out infinite}
+  background:linear-gradient(180deg,#ffe07a,#f0a020);box-shadow:0 10px 34px #f0a02066,inset 0 -3px 0 #0002;transition:transform .15s,box-shadow .15s;position:relative}
+#title .tBtn::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:0 10px 44px #f0a020aa;opacity:0;animation:tglow 2.4s ease-in-out infinite;pointer-events:none;will-change:opacity}
 #title .tBtn:hover:not(:disabled){background:linear-gradient(180deg,#fff0a8,#f5b030);transform:translateY(-2px) scale(1.04)}
-@keyframes tglow{50%{box-shadow:0 10px 44px #f0a020aa,inset 0 -3px 0 #0002}}
+@keyframes tglow{50%{opacity:1}}
 #title .tBtn2{background:#ffffff12;color:#e8ecf2;border:1px solid #ffffff33;border-radius:999px;padding:9px 24px;font-size:14px}
 #title .tBtn2:hover:not(:disabled){background:#ffffff24}
 .tInfo{font-size:13.5px;color:#dfe8f5;background:#0007;padding:6px 16px;border-radius:999px;border:1px solid #ffffff1a}
@@ -223,6 +258,18 @@ header{flex-wrap:wrap;row-gap:6px}
 </div>
 <div id="modal" class="hidden"></div>
 <div id="dlg" class="hidden"><div class="mbox"></div></div>
+<div id="splash" class="hidden">
+  <div class="spc" id="spStudio"><svg class="spLogo" viewBox="0 0 120 120"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c3d58"/><stop offset="1" stop-color="#121a27"/></linearGradient></defs>
+    <path d="M60 4 108 32v56L60 116 12 88V32Z" fill="url(#spg)" stroke="#5fa8ff" stroke-width="3"/>
+    <circle cx="46" cy="52" r="20" fill="#3b7ddd" stroke="#1f4f96" stroke-width="3"/><path d="M60 34 84 76H36Z" fill="#e0483e" stroke="#9b2620" stroke-width="3" stroke-linejoin="round" opacity=".95"/>
+    <rect x="58" y="58" width="28" height="28" rx="3" fill="#ffc83d" stroke="#9a6a00" stroke-width="3" opacity=".95"/></svg>
+    <div class="spName">도형공방</div><div class="spSub">SHAPE WORKSHOP</div></div>
+  <div class="spc" id="spEngine"><div class="spEng"><svg class="spGear" viewBox="0 0 80 80"><path d="M40 6l8 6 10-2 4 9 9 4-2 10 6 7-6 7 2 10-9 4-4 9-10-2-8 6-8-6-10 2-4-9-9-4 2-10-6-7 6-7-2-10 9-4 4-9 10 2z" fill="#1a2433" stroke="#ffd34d" stroke-width="3" stroke-linejoin="round"/><path d="M40 24 54 48H26Z" fill="#ffd34d"/></svg>
+    <div><b>SHAPE ENGINE</b><small>전투 계산 · 길찾기 · 물리 — Web Worker</small><small>그래픽 — PixiJS · WebGL</small></div></div></div>
+  <div class="spLoad" id="spLoad"><div class="spBar"><i id="spFill"></i></div><div class="spTxt"><span id="spTask">불러오는 중…</span><span id="spPct">0%</span></div></div>
+  <div class="spSkip">클릭하거나 아무 키나 누르면 건너뛰기</div>
+</div>
+<div id="mm" class="hidden"></div>
 <div id="title">
   <canvas id="titleCv"></canvas>
   <div class="tTop">
@@ -1360,6 +1407,8 @@ function drawSquadStatic(q,side,idx,sel,bad){
   // 같은 병종끼리 몇 개씩 묶어 칠하고 화면 밖은 건너뜀 (큰 분대를 하나씩 칠하면 배치 화면이 끊김)
   const fill=bad?'#f0a59c':side?RED:BLUE,stroke=bad?'#c00':side?RED_S:BLUE_S,ang=side?Math.PI:0;
   for(const t of ALLT){if(!q.comp[t])continue;const d=TYPES[t],sz=d.size*c,lw=shapeLW(sz);let on=false;
+    if(sz>=4){let sh=false;for(const u of fm.units){if(u.type!==t)continue;const X=SX(q.x+u.dx),Y=SY(q.y+u.dy);if(X<-sz||Y<-sz||X>L.W+sz||Y>L.H+sz)continue;   // 그림자
+      if(!sh){pbStart('rgba(0,0,0,0.24)',null,0);sh=true}addShape(ctx,d.shape,X+sz*0.06,Y+sz*0.15,sz,ang);pbAdd()}if(sh)pbFlush()}
     for(const u of fm.units){if(u.type!==t)continue;const X=SX(q.x+u.dx),Y=SY(q.y+u.dy);if(X<-sz||Y<-sz||X>L.W+sz||Y>L.H+sz)continue;
       if(!on){pbStart(fill,lw?stroke:null,lw);on=true}addShape(ctx,d.shape,X,Y,sz,ang);pbAdd()}
     if(on)pbFlush();
@@ -1470,8 +1519,16 @@ function gpuAtlas(){
   const pos={};let k=0;
   const cell=(name,fn)=>{const x=(k%per)*C,y=Math.floor(k/per)*C;k++;g.save();g.translate(x+C/2,y+C/2);fn(g);g.restore();pos[name]=[x,y]};
   const shp=(shape,fill,stroke,sz,lw)=>g=>{g.beginPath();addShape(g,shape,0,0,sz,0);g.fillStyle=fill;g.fill();if(stroke){g.lineWidth=lw;g.strokeStyle=stroke;g.stroke()}};
+  // 병사: 오른쪽 아래 그림자 → 아랫면(두께) → 윗면 + 왼쪽 위에서 오는 빛 → 테두리 (약간 입체로 보이게). 세모는 왼쪽을 보는 그림('L')을 따로 둠 (돌리면 그림자도 돌아감)
+  const shp3=(shape,fill,stroke,sz,lw,ang)=>g=>{
+    g.save();g.translate(sz*0.07,sz*0.17);g.beginPath();addShape(g,shape,0,0,sz,ang);g.fillStyle='rgba(0,0,0,0.34)';g.fill();g.restore();
+    g.save();g.translate(0,sz*0.1);g.beginPath();addShape(g,shape,0,0,sz,ang);g.fillStyle=stroke;g.fill();g.restore();
+    g.beginPath();addShape(g,shape,0,0,sz,ang);g.fillStyle=fill;g.fill();
+    g.save();g.clip();const gr=g.createLinearGradient(-sz*0.45,-sz*0.5,sz*0.35,sz*0.5);gr.addColorStop(0,'rgba(255,255,255,0.58)');gr.addColorStop(0.45,'rgba(255,255,255,0.05)');gr.addColorStop(1,'rgba(0,0,0,0.28)');
+    g.fillStyle=gr;g.fillRect(-sz,-sz,sz*2,sz*2);g.restore();g.lineWidth=lw;g.strokeStyle=stroke;g.stroke()};
   for(const t of ORDER){const sh=TYPES[t].shape,lw=S0*0.08;
-    cell(t+'0',shp(sh,BLUE,BLUE_S,S0,lw));cell(t+'1',shp(sh,RED,RED_S,S0,lw));cell(t+'f0',shp(sh,'#fff',BLUE_S,S0,lw));cell(t+'f1',shp(sh,'#fff',RED_S,S0,lw))}
+    for(const L of sh==='triangle'?['','L']:['']){const a=L?Math.PI:0;
+      cell(t+'0'+L,shp3(sh,BLUE,BLUE_S,S0,lw,a));cell(t+'1'+L,shp3(sh,RED,RED_S,S0,lw,a));cell(t+'f0'+L,shp3(sh,'#fff',BLUE_S,S0,lw,a));cell(t+'f1'+L,shp3(sh,'#fff',RED_S,S0,lw,a))}}
   cell('arrow',shp('triangle','#8a8a8a','#555',S0,S0*0.08));
   cell('stone',shp('pentagon','#7d7d7d','#4a4a4a',S0,S0*0.08));
   cell('shadow',g=>{g.beginPath();g.ellipse(0,0,24,12,0,0,Math.PI*2);g.fillStyle='#fff';g.fill()});
@@ -1494,7 +1551,7 @@ function gpuBattle(){
     if(p._tn!==tint){p.tint=tint;p._tn=tint}if(p._an!==alpha){p.alpha=alpha;p._an=alpha}};
   const bars=[],crw=[];
   for(let side=0;side<2;side++)for(const u of B.side[side]){if(!u.alive)continue;const X=SX(u.x),Y=SY(u.y),sz=u.d.size*c;if(off(X,Y,sz))continue;
-    const sc=sz/S0;put(T[u.d.base+(u.flash>0?'f':'')+side],X,Y,sc,sc,u.d.shape==='triangle'&&u.face<=0?Math.PI:0,0xffffff,1,0.5);
+    const sc=sz/S0;put(T[u.d.base+(u.flash>0?'f':'')+side+(u.d.shape==='triangle'&&u.face<=0?'L':'')],X,Y,sc,sc,0,0xffffff,1,0.5);
     if(u.d.tier>1)crw.push(u);if(u.hp<u.d.hp&&(c>=4||u.d.tier))bars.push(u)}
   for(const u of crw){const sc=u.d.size*c*0.5/40;put(T.crown,SX(u.x),SY(u.y),sc,sc,0,u.d.tier>2?0xffc83d:0xffffff,1,0.5)}
   for(const u of bars){const sz=u.d.size*c,w=sz*0.9,x=SX(u.x)-w/2,y=SY(u.y)-sz*0.62-3,r=u.hp/u.d.hp;
@@ -1545,11 +1602,13 @@ function drawBattle(){
     for(const t of ALLT){const q=DRAWQ[t]||(DRAWQ[t]=[]);q.length=0}
     for(const u of B.side[side]){if(!u.alive)continue;if(off(SX(u.x),SY(u.y),u.d.size*c))continue;DRAWQ[u.type].push(u);if(u.d.tier>1)crw.push(u);if(u.hp<u.d.hp&&(c>=4||u.d.tier))bars.push(u)}
     const fill=side?RED:BLUE,stroke=side?RED_S:BLUE_S;
-    for(const t of ALLT){const q=DRAWQ[t];if(!q.length)continue;const d=TYPES[t],sz=d.size*c,lw=shapeLW(sz);
+    for(const t of ALLT){const q=DRAWQ[t];if(!q.length)continue;const d=TYPES[t],sz=d.size*c,lw=shapeLW(sz),d3=sz>=4&&q.length<=2500;
+      if(d3){pbStart('rgba(0,0,0,0.26)',null,0);for(const u of q){addShape(ctx,d.shape,SX(u.x)+sz*0.06,SY(u.y)+sz*0.15,sz,u.face>0?0:Math.PI);pbAdd()}pbFlush()}   // 그림자
       for(let pass=0;pass<2;pass++){   // 0: 보통, 1: 맞아서 번쩍이는 병사(흰색)
         pbStart(pass?'#fff':fill,lw?stroke:null,lw);
         for(const u of q){if((u.flash>0)!==(pass===1))continue;addShape(ctx,d.shape,SX(u.x),SY(u.y),sz,u.face>0?0:Math.PI);pbAdd()}
-        pbFlush()}}
+        pbFlush()}
+      if(d3&&sz>=6){pbStart('rgba(255,255,255,0.28)',null,0);for(const u of q){if(u.flash>0)continue;addShape(ctx,d.shape,SX(u.x)-sz*0.1,SY(u.y)-sz*0.12,sz*0.42,u.face>0?0:Math.PI);pbAdd()}pbFlush()}}   // 빛 받는 곳
   }
   for(const u of crw)drawCrown(ctx,SX(u.x),SY(u.y),u.d.size*c,u.d.tier>2);   // 슈퍼(흰)·울트라(금) 왕관
   if(bars.length){   // 체력 막대 (확대했을 때만, 합체 병사는 항상)
@@ -2586,7 +2645,7 @@ async function fbLoad(){
 }
 async function authInit(){
   if(!FB_CONFIG||IN_ARTIFACT)return;
-  try{const fb=await fbLoad();fb.A.onAuthStateChanged(fb.auth,u=>{if(u)onLogin(u);else if(AUTH.user)onLogout()})}catch(e){console.warn('서버 연결 실패',e)}
+  try{const fb=await fbLoad();fb.A.onAuthStateChanged(fb.auth,u=>{AUTH.ready=true;if(u)onLogin(u);else if(AUTH.user)onLogout()})}catch(e){console.warn('서버 연결 실패',e)}finally{setTimeout(()=>AUTH.ready=true,2500)}
 }
 async function doLogin(signup){
   const id=($('#lgId').value||'').trim().toLowerCase(),pw=$('#lgPw').value||'',msg=$('#lgMsg');
@@ -2720,8 +2779,9 @@ async function pvpInbox(){
 async function startPvp(mode,forceOpp){
   if(PV||(B&&!B.over))return;
   if(mode==='rank'&&!sumc(S.army)){toast('랭크전은 스테이지 모드에서 모은 군대로 싸워요. 먼저 병사를 모으세요');return}
-  let opp=forceOpp||null;
-  if(!opp&&pvOn()){toast('⚔ 상대를 찾는 중…');try{opp=await findOpp(mode)}catch(e){console.warn('상대 찾기 실패',e)}}
+  let opp=forceOpp||null;const mm=forceOpp?null:mmOpen(mode);   // 상대 찾기 화면
+  if(!opp&&pvOn()){try{opp=await findOpp(mode)}catch(e){console.warn('상대 찾기 실패',e)}}
+  if(mm){await mmReveal(mm,opp&&(mode==='fair'?opp.fairArmy:opp.rankArmy)?opp:null);if(mm.cancel)return}
   if(PV||(B&&!B.over))return;
   const r=rankOf(rankSt()),arm=opp&&(mode==='fair'?opp.fairArmy:opp.rankArmy);if(!arm)opp=null;
   PV={mode,ghost:!opp,opp:opp?{uid:opp.uid,id:String(opp.id||'?'),rank:clamp(opp.rank|0,0,RANKS.length-1),pts:Math.round(+opp.pts||1000)}:{uid:null,id:'🤖 연습 상대',rank:r.i,pts:S.pvp.pts},
@@ -3015,7 +3075,7 @@ function battleStats(){
   return h;
 }
 function terrIntro(){
-  if(PV||!F||F.pvp||S.step!==1||B)return;S.tseen=S.tseen||[];
+  if(PV||!F||F.pvp||S.step!==1||B||titleShown())return;S.tseen=S.tseen||[];   // 첫 화면을 닫으면 그때 (hideTitle → renderPanel)
   const o=TERR_NEW.find(o=>F.kinds&&F.kinds.includes(o.k)&&!S.tseen.includes(o.k));if(!o||!$('#dlg').classList.contains('hidden'))return;
   S.tseen.push(o.k);save();
   const col=o.k==='lava'?'#d9542c':tcolOf(o.t,-1);sfx('unlock');
@@ -3508,6 +3568,7 @@ function frame(now){
   else if(B&&B.rateM)B.rateM=null;
   requestAnimationFrame(frame);   // 먼저 다음 프레임을 예약해 두어, 그리기 오류가 나도 화면이 멈추지 않게
   if(S.step===4&&B){battleSfx();skbarTick()}
+  if(SPL.on||(S.step!==4&&titleShown()))return;   // 시작·첫 화면에 가려져 있으면 전쟁터를 그리지 않음 (첫 화면 렉의 원인이었음)
   draw();
 }
 // 전투 중 양쪽 병력 기록 (결과 화면 그래프용): 전투 시계 2초마다 한 번
@@ -3571,14 +3632,17 @@ function updateRankBtn(){const b=$('#rankBtn');if(!b)return;const r=rankOf(rankS
 // 배경: 파랑·빨강 도형 군대가 양쪽 왕관에서 나와 싸우는 장면
 function titleFrame(now){
   TT.raf=0;if(!titleShown())return;
-  const cv=$('#titleCv'),d=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+  if(SPL.on||(TT.last&&now-TT.last<31)){TT.raf=requestAnimationFrame(titleFrame);return}   // 초당 30번이면 충분
+  const cv=$('#titleCv'),d=Math.min(1.5,window.devicePixelRatio||1),W=cv.clientWidth,H=cv.clientHeight;
   if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
   const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);
   const dt=TT.last?Math.min(0.05,(now-TT.last)/1000):0;TT.last=now;
   const top=H*0.52,bot=H*0.73,sz=clamp(W/48,13,28),cy=(top+bot)/2,cx=[sz*2.6,W-sz*2.6];
   // 땅 + 옅은 격자
-  const gr=g.createLinearGradient(0,top-sz*3,0,H);gr.addColorStop(0,'rgba(80,120,70,0)');gr.addColorStop(0.35,'rgba(80,120,70,0.16)');gr.addColorStop(1,'rgba(40,60,35,0.30)');
-  g.fillStyle=gr;g.fillRect(0,top-sz*3,W,H);
+  if(!TT.bg||TT.bgk!==W+'x'+H+'x'+d){TT.bgk=W+'x'+H+'x'+d;TT.bg=TT.bg||document.createElement('canvas');TT.bg.width=Math.max(1,Math.round(W*d));TT.bg.height=Math.max(1,Math.round(H*d));
+    const b=TT.bg.getContext('2d');b.setTransform(d,0,0,d,0,0);const gr=b.createLinearGradient(0,top-sz*3,0,H);gr.addColorStop(0,'rgba(80,120,70,0)');gr.addColorStop(0.35,'rgba(80,120,70,0.16)');gr.addColorStop(1,'rgba(40,60,35,0.30)');
+    b.fillStyle=gr;b.fillRect(0,top-sz*3,W,H)}
+  g.drawImage(TT.bg,0,0,W,H);
   g.strokeStyle='rgba(255,255,255,0.035)';g.lineWidth=1;g.beginPath();for(let x=(now/80)%sz;x<W;x+=sz){g.moveTo(x,top-sz);g.lineTo(x,H)}g.stroke();
   // 왕관
   for(const s of [0,1]){TT.hitC[s]=Math.max(0,TT.hitC[s]-dt);
@@ -3654,6 +3718,49 @@ const GUIDE=[
       ${SKK.map(k=>{const s=SKILLS[k];return `${s.icon} <b>${s.name}</b> <span style="color:${SKG[s.g][1]}">${SKG[s.g][0]}</span> · 스테이지 ${s.at} · ${s.key} — ${s.desc}`}).join('<br>')}</li>
     <li><b>전장 상황</b> (스테이지 ${EVENT_FROM}부터) — 🌫 안개 · 🌧 폭우 · 🌬 순풍 · 🌪 맞바람 · 💪 정예 적군 · 💰 보급. 어려운 상황일수록 이기면 보상이 커져요.</li>
     <li>⚠ <b>적 지휘관</b>은 병종과 기술을 우리보다 <b>한 스테이지 먼저</b> 얻어요. 적이 기술을 쓰면 화면 가운데에 크게 알려 주고, 땅을 노리는 기술은 붉은 원으로 3초 전에 경고해요 — 피하거나 🛡 방패벽으로 막으세요.</li></ul>`]];
+// ================= 시작 화면: 회사 로고 → 엔진 로고 → 불러오기 바 → 첫 화면 =================
+// 그동안 그래픽 엔진(PixiJS)·전투 계산 스레드·글꼴·서버 연결을 실제로 준비하고, 진행 바는 그 상태를 보여 줌. 클릭·키로 건너뜀
+const SPL={on:false,t0:0,font:0,done:false,raf:0};
+function splashTasks(){return[['글꼴',SPL.font],['그래픽 엔진 (WebGL)',!GPU.on||GPU.state==='ready'||GPU.state==='fail'?1:GPU.state==='loading'?0.5:0],
+  ['전투 계산 스레드',!SIM.on||SIM.w||SIM.ok===false?1:0],['저장된 진도',1],['서버 연결',!FB_CONFIG||IN_ARTIFACT||AUTH.ready?1:0.3]]}
+function splashStart(){const el=$('#splash');if(!el||!document.body)return;
+  SPL.on=true;SPL.t0=performance.now();el.classList.remove('hidden');
+  try{document.fonts&&document.fonts.ready?document.fonts.ready.then(()=>SPL.font=1):SPL.font=1}catch(e){SPL.font=1}
+  setTimeout(()=>{if(SPL.font<1)SPL.font=1},1500);
+  gpuLoad();if(SIM.on)simWorker();   // 시작 화면 동안 미리 준비
+  const skip=()=>{if(!SPL.on)return;const t=performance.now()-SPL.t0;SPL.t0-=Math.max(0,(t<1300?2500:t<2500?2500:0)-t);sfx('pop')};
+  el.onclick=skip;SPL.key=e=>{if(SPL.on){e.preventDefault();skip()}};window.addEventListener('keydown',SPL.key,true);
+  const tick=()=>{if(!SPL.on)return;const t=performance.now()-SPL.t0,st=$('#spStudio'),en=$('#spEngine'),ld=$('#spLoad');
+    if(t>150&&!SPL.snd){SPL.snd=1;sfx('logo')}st.classList.toggle('on',t>150&&t<1150);en.classList.toggle('on',t>1350&&t<2350);
+    if(t>2500){ld.classList.add('on');const tk=splashTasks(),p=tk.reduce((a,x)=>a+x[1],0)/tk.length,tp=Math.min(p,(t-2500)/700),cur=tk.find(x=>x[1]<1);
+      $('#spFill').style.width=Math.round(tp*100)+'%';$('#spPct').textContent=Math.round(tp*100)+'%';$('#spTask').textContent=cur&&tp<1?cur[0]+' 준비 중…':'준비 완료!';
+      if((tp>=1&&t>3300)||t>9000){splashEnd();return}}
+    SPL.raf=requestAnimationFrame(tick)};
+  SPL.raf=requestAnimationFrame(tick);
+}
+function splashEnd(){if(!SPL.on)return;SPL.on=false;window.removeEventListener('keydown',SPL.key,true);const el=$('#splash');el.classList.add('out');sfx('whoosh');setTimeout(()=>el.classList.add('hidden'),480)}
+// ================= PvP 상대 찾기 화면 =================
+const MM_TIPS=['같은 병종 10명을 ⏫ 합체하면 개체 수가 줄어 큰 전투가 가벼워져요','공정전은 모두 같은 예산이라 편성 실력으로 겨뤄요','🛡 방어 부대는 내가 없을 때도 다른 플레이어와 싸워요',
+  '궁수는 숲 안에서 쏠 수 없어요 — 숲은 근접 병종이 숨기 좋아요','왕관을 먼저 부수면 군대가 남아 있어도 이겨요','반격 명령은 적이 다가올 때까지 기다렸다가 몰아쳐요','⚡ 돌격은 고른 우선 대상만 노리고 달려가요'];
+function mmOpen(mode){if(!document.body)return null;   // 테스트(가짜 화면)에선 건너뜀
+  const el=$('#mm'),r=rankOf(rankSt()),st={cancel:false,t0:performance.now(),iv:0,el};
+  el.className='';el.innerHTML=`<div class="mmBg"></div><div class="mmT">${mode==='fair'?'⚖ 공정전':'🏆 랭크전'} · 상대 찾기</div>
+   <div class="mmRow"><div class="mmCard me"><div class="mmAv">${iconSVG('tank',BLUE,46)}</div><div class="mmN">${AUTH.user?esc(AUTH.id):'게스트'}</div><div class="mmR" style="color:${r.color}">${r.icon} ${r.label}</div><div class="mmP">PvP 점수 ${S.pvp.pts}</div></div>
+   <div class="mmVs">VS</div>
+   <div class="mmCard op" id="mmOp"><div class="radar"></div><div class="mmN">찾는 중…</div><div class="mmR" id="mmTime">0초</div><div class="mmP">&nbsp;</div></div></div>
+   <div class="mmS" id="mmS">${pvOn()?'비슷한 실력의 상대를 찾고 있어요':'🤖 연습 상대를 준비하고 있어요'}</div><div class="mmTip" id="mmTip">💡 ${MM_TIPS[Math.floor(Math.random()*MM_TIPS.length)]}</div>
+   <button id="mmX">취소</button>`;
+  $('#mmX').onclick=()=>{st.cancel=true;mmClose(st);toast('상대 찾기를 취소했어요')};
+  let k=0;st.iv=setInterval(()=>{const t=$('#mmTime');if(t)t.textContent=Math.floor((performance.now()-st.t0)/1000)+'초';
+    if(++k%4===0){const tp=$('#mmTip');if(tp)tp.textContent='💡 '+MM_TIPS[Math.floor(Math.random()*MM_TIPS.length)]}sfx('tick')},1000);
+  sfx('whoosh');return st}
+function mmClose(st){if(!st)return;clearInterval(st.iv);st.el.classList.add('hidden')}
+async function mmReveal(st,opp){if(!st||st.cancel)return;
+  const wait=ms=>new Promise(r=>setTimeout(r,ms)),left=1800-(performance.now()-st.t0);if(left>0)await wait(left);if(st.cancel)return;
+  clearInterval(st.iv);const R=opp?RANKS[clamp(opp.rank|0,0,RANKS.length-1)]:rankOf(rankSt());
+  $('#mmOp').innerHTML=`<div class="mmAv">${opp?iconSVG('tank',RED,46):'🤖'}</div><div class="mmN">${opp?esc(String(opp.id||'?')):'연습 상대'}</div><div class="mmR" style="color:${R.color||'#ccc'}">${R.icon} ${R.label||R.name}</div><div class="mmP">${opp?'PvP 점수 '+Math.round(+opp.pts||1000):'점수 변동 없음'}</div>`;
+  st.el.classList.add('found');$('#mmS').textContent=opp?'상대를 찾았어요!':pvOn()?'아직 맞는 상대가 없어 연습 상대와 싸워요':'연습 상대와 싸워요';$('#mmX').style.visibility='hidden';
+  sfx('found');await wait(1500);mmClose(st)}
 function openGuide(p){
   try{localStorage.setItem(KEY+'.guide','1')}catch(e){}
   p=clamp(p|0,0,GUIDE.length-1);const last=p===GUIDE.length-1;
@@ -3663,7 +3770,7 @@ function openGuide(p){
     r=>{if(r==='next'||r==='prev'){setTimeout(()=>openGuide(p+(r==='next'?1:-1)),0);return false}},'wide');
 }
 if(typeof IN_WORKER==='undefined'){   // 전투 계산 워커 안에서는 화면을 준비하지 않음
-load();ensureStage();setPanel(panelOpen);updateSndBtn();updateSaveLbl();renderPanel();requestAnimationFrame(frame);showTitle('start');authInit();
+load();ensureStage();setPanel(panelOpen);updateSndBtn();updateSaveLbl();renderPanel();requestAnimationFrame(frame);splashStart();showTitle('start');authInit();
 setTimeout(gpuLoad,800);   // GPU 그리기 준비 (첫 화면을 먼저 띄운 뒤)
 setTimeout(()=>{if(SIM.on)simWorker()},1500);   // 전투 계산 워커도 미리 만들어 둠
 }
