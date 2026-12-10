@@ -1449,7 +1449,7 @@ function draw(){
       ctx.lineWidth=3;ctx.strokeStyle='#000a';const tx=clamp(X+W/2,fs*2,L.W-fs*2),txt='👑 '+Math.ceil(hp);ctx.strokeText(txt,tx,Y-2);ctx.fillStyle='#fff';ctx.fillText(txt,tx,Y-2)}}
   const gb=S.step===4&&!!B&&gpuActive(),disp=gb?'block':'none';
   if(pcv.style.display!==disp){pcv.style.display=ocv.style.display=disp}
-  if(S.step<4){drawPrep();drawMinimap()}else drawBattle();   // 전투 중 미니맵은 맨 위 층(drawBattleTop)에
+  if(S.step<4||!B){drawPrep();drawMinimap()}else drawBattle();   // 전투 중 미니맵은 맨 위 층(drawBattleTop)에
 }
 function drawCamps(){
   const c=L.cell,campMode=S.step===2&&editMode==='camp';
@@ -1712,7 +1712,7 @@ function planSquads(list,side,opp){
     else if(role!=='guard')s.flags=[];
     // 우리 편 자동 작전: 시뮬레이션해 보니 분대가 따로 움직이면 각개격파 당해서 더 졌음
     //  → 우선 공격 대상만 역할에 맞게 정하고 다 함께 돌격, 벽을 넘는 닌자만 적 후방으로 침투
-    if(!side&&role!=='ninja')s.flags=[];
+    if(!side&&role!=='ninja'){s.flags=[];if(s.after==='rush')s.after='attack'}   // 깃발 없이 돌격하면 기병이 적 정면을 뚫고 지나가다 바로 쓰러짐 → 공격(우선 대상 먼저)
   }
 }
 
@@ -2096,14 +2096,14 @@ function buildGrid(){   // 칸 배열은 전투 내내 다시 씀 (매 스텝 �
   if(!g||B.gW!==W||B.gH!==H){g=[new Array(N),new Array(N)];sp=[0,1].map(()=>({mn:new Int32Array(H),mx:new Int32Array(H),y0:0,y1:0,x0:0,x1:0}))}
   else for(let s=0;s<2;s++){const a=g[s],o=sp[s];for(let gy=o.y0;gy<=o.y1;gy++)for(let gx=o.mn[gy];gx<=o.mx[gy];gx++){const c=a[gy*W+gx];if(c!==undefined)c.length=0}}   // 지난 스텝에 병사가 있던 범위만 비움
   for(const o of sp){o.mn.fill(W);o.mx.fill(-1);o.y0=H;o.y1=-1;o.x0=W;o.x1=-1}   // 가장 가까운 적 찾기에서 빈 곳을 건너뛰려고
-  const al=[0,0];
+  const al=[0,0],ga=[0,0];   // ga: 성 수비대 (전멸 판정에선 빼고 셈)
   for(const q of B.squads){q.sn=0;q.sms=Infinity;q.scx=0;q.scy=0;q.sa=0}
-  for(const e of B.units){if(!e.alive)continue;al[e.side]++;
+  for(const e of B.units){if(!e.alive)continue;al[e.side]++;if(e.gar)ga[e.side]++;
     const q=e.sq,ed=e.d;q.sn++;if(ed.base!=='ninja'&&ed.speed<q.sms)q.sms=ed.speed;q.scx+=e.x;q.scy+=e.y;q.sa+=ed.size*ed.size;
     const gx=Math.max(0,Math.min(W-1,Math.floor(e.x/GB))),gy=Math.max(0,Math.min(H-1,Math.floor(e.y/GB))),k=gy*W+gx,c=g[e.side];
     (c[k]||(c[k]=[])).push(e);
     const o=sp[e.side];if(gx<o.mn[gy])o.mn[gy]=gx;if(gx>o.mx[gy])o.mx[gy]=gx;if(gy<o.y0)o.y0=gy;if(gy>o.y1)o.y1=gy;if(gx<o.x0)o.x0=gx;if(gx>o.x1)o.x1=gx}
-  B.grid=g;B.gSpan=sp;B.gW=W;B.gH=H;B.alive=al;
+  B.grid=g;B.gSpan=sp;B.gW=W;B.gH=H;B.alive=al;B.galive=ga;
 }
 function gridNear(side,x,y,R){   // 결과는 공용 버퍼(GBUF) — 다음 호출 전에 다 쓸 것
   GBUF.length=0;if(!B.grid){for(const e of B.side[side])GBUF.push(e);return GBUF}
@@ -2124,7 +2124,7 @@ function pickTarget(u,exclude,only){
   const d=u.d;if(d.ranged&&inT(u,T_FOREST))return null;
   const sq=u.sq,pm=sq.pm,pk=sq.pk,ninja=u.d.base==='ninja';
   if(pk){const c=castleTarget(u,pk==='any'?undefined:pk);if(c)return c}
-  if(!B.alive[1-u.side])return castleTarget(u,'crown');   // 상대 군대가 전멸 → 왕관만 노림
+  if(B.alive[1-u.side]<=(B.galive?B.galive[1-u.side]:0))return castleTarget(u,'crown');   // 상대 군대가 전멸(성 수비대만 남음) → 왕관만 노림
   if(only&&!pm)return null;
   let best=null,bd=1e9,bp=null,bpd=1e9;
   const cells=gridCells(1-u.side,u.x,u.y,d.detect+B.rmx);
@@ -2273,7 +2273,7 @@ function engage(u,dt){
     reach=d.ranged?d.range*hill:d.aoe?d.aoe:u.r+0.6;
     if(!d.ranged&&dist>reach){ // 성 쪽으로 이동: 성 바로 바깥 지점
       const ox=tx+(u.x>q.x1?0.6:u.x<q.x0?-0.6:0),oy=ty+(u.y>q.y1?0.6:u.y<q.y0?-0.6:0);moveTo(u,ox,oy,d.speed,dt);return}}
-  else{tx=t.x;ty=t.y;dist=Math.hypot(u.x-tx,u.y-ty);reach=(d.aoe?d.aoe:d.range*hill)+t.r}
+  else{tx=t.x;ty=t.y;dist=Math.hypot(u.x-tx,u.y-ty);reach=(d.aoe?d.aoe:d.range*hill)+t.r+(t.gar&&!d.ranged?0.6:0)}   // 성벽 위 수비대는 성 밖에서도 닿게
   if(Math.abs(tx-u.x)>0.01)u.face=Math.sign(tx-u.x);
   if(d.minRange&&!t.castle&&dist<d.minRange){moveTo(u,u.x-(tx-u.x)*2,u.y-(ty-u.y)*2,d.speed,dt);return}
   if(dist<=reach){if(u.cd<=0){attack(u,t,tx,ty);u.cd=u.slowT>B.time?d.cd*2:d.cd}}   // ❄ 얼면 공격도 느림
@@ -2287,7 +2287,7 @@ function rushCastle(u,kind){
 function think(u,dt){
   if(u.gar){garThink(u,dt);return}
   u.cd-=dt;u.rt-=dt;if(u.flash>0)u.flash-=dt;
-  const sq=u.sq,foe=B.alive[1-u.side]>0;
+  const sq=u.sq,foe=B.alive[1-u.side]>(B.galive?B.galive[1-u.side]:0);   // 성 수비대만 남았으면 군대는 전멸한 것으로
   // 🚩 깃발이 최우선: 남은 깃발이 있으면 적을 무시하고 꽂은 순서대로 따라감. 도착한 병사부터 바로 다음 깃발로 (분대를 기다리지 않음)
   while(u.fi<sq.nf&&foe){
     const f=sq.flags[u.fi],dx=u.x-f.x,dy=u.y-f.y,d=Math.sqrt(dx*dx+dy*dy),last=u.fi===sq.nf-1,hold=last&&(sq.after==='defend'||sq.after==='counter');
@@ -2313,7 +2313,7 @@ function think(u,dt){
 function updSquads(dt){
   // 상대가 전멸했거나 거의 다 쓰러졌으면(처음의 3% 이하 · 우리가 10배 이상) 지키던 분대도 마무리하러 나감
   const al=B.alive;   // 이번 스텝 시작 때 센 양쪽 생존 수
-  const wiped=[0,1].map(sd=>al[sd]===0||(al[sd]<=Math.max(3,B.side[sd].length*0.03)&&al[1-sd]>=al[sd]*10));
+  const gv=B.galive||[0,0],wiped=[0,1].map(sd=>{const a=al[sd]-gv[sd];return a<=0||(a<=Math.max(3,B.side[sd].length*0.03)&&al[1-sd]>=a*10)});
   for(const s of B.squads){
     const n=s.sn,ms=s.sms,area=s.sa;   // buildGrid에서 미리 셈
     if(!n)continue;
@@ -2474,7 +2474,7 @@ function stepSim(dt){
   {const X=B.fx;let w=0;for(let i=0;i<X.length;i++){const f=X[i];f.t+=dt;if(f.t<f.T)X[w++]=f}X.length=w}
   for(const k of F.castles)if(k.flash>0)k.flash-=dt;
   // 승패: 왕관이 부서진 편이 짐 (군대가 남아 있어도). 시간 초과·양쪽 전멸이면 왕관 체력으로 판정
-  const a0=B.side[0].some(u=>u.alive),a1=B.side[1].some(u=>u.alive);
+  const a0=B.side[0].some(u=>u.alive&&!u.gar),a1=B.side[1].some(u=>u.alive&&!u.gar);   // 성 수비대는 군대로 치지 않음
   if(a0!==a1&&!B.wipeMsg){B.wipeMsg=true;toast(a0?'적군 전멸! 남은 분대가 모두 적 왕관 👑으로 향합니다':'아군 전멸… 적이 우리 왕관으로 향합니다')}
   const down=F.crowns.find(k=>!k.alive);let res=null;
   if(down)res={win:down.side===1,why:down.side===1?'crown':'crownLost'};

@@ -24,3 +24,4 @@ node dev/harness.js index.html dev/tnew.js
 - `tduel.js` — 합체 균형 맞추기: 같은 병종끼리 보통 병사 vs 합체 병사 대결 (`DUEL="tank*200:tank1*20" SAVE=저장파일 ST=12 node dev/harness.js index.html dev/tduel.js`)
 - `tterrain.js` — 지형: 스테이지 1~300 전쟁터를 모두 만들어 바이옴 일정, 새 지형이 열리는 스테이지에 꼭 나오는지, 지형끼리 겹치지 않는지, 양쪽이 이어지는지, 성 모양·수비대 (`A=1 Z=300 node dev/harness.js index.html dev/tterrain.js`)
 - `icons.js` — 앱 아이콘(icon-192.png · icon-512.png)을 다시 만듦 (`node dev/icons.js`). 설치용 manifest.webmanifest, 오프라인용 sw.js와 함께 GitHub Pages(https)에서만 켜짐
+- `tcampaign.js` — 1스테이지부터 자동으로 계속 깨 보기 (`N=20 SEED=1 MERGE=1 TRIES=8`). 막히는 스테이지·전투 시간·생존 수를 한 줄씩 보여 줌
