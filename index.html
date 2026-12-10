@@ -101,6 +101,9 @@ button.on kbd{color:#fff;border-color:#cfe0ff;background:#2a5fb0}
 #zoomCtl button{padding:3px 9px;font-size:15px;line-height:1.2}
 #zoomLbl{min-width:46px;text-align:center;font-size:13px;color:#cfe0ff}
 #viewHint{position:absolute;left:10px;bottom:8px;font-size:11.5px;color:#8a97a8;background:#0007;padding:3px 8px;border-radius:6px;pointer-events:none}
+.legend.tl{display:flex;flex-wrap:wrap;gap:3px 12px}.legend.tl span{white-space:nowrap}
+.tintro{display:flex;gap:14px;align-items:center;text-align:left;margin:8px 0 14px}.tintro .sw{width:64px;height:64px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;font-size:34px;box-shadow:inset 0 -8px 0 #0003,0 4px 10px #0006}
+.tintro .gd{margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 #modal,#dlg{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:10;padding:12px}
 #dlg{z-index:40}
 #modal.hidden,#dlg.hidden{display:none}
@@ -300,8 +303,41 @@ function rankOf(stage){
 }
 const BLUE='#3b7ddd', BLUE_S='#1b4796', RED='#e0483e', RED_S='#8f1f18';
 const T_GRASS=0,T_LAKE=1,T_WALL=2,T_CASTLE=3,T_FOREST=4,T_MUD=5,T_RUBBLE=6;
-const TCOL={1:'#6aaed8',2:'#55595f',3:'#9a8a74',4:'#5d9a4f',5:'#8f7350',6:'#b9ad97'};
-const TNAME={1:'호수',2:'벽',3:'성',4:'숲',5:'진흙탕'};
+const T_HILL=7,T_SHOAL=8,T_ICE=9,T_THORN=10,T_SPRING=11,T_REED=12,T_ROAD=13,T_CRYSTAL=14;   // 용암은 칸 값이 호수(F.lava로 구분)
+const TCOL={1:'#6aaed8',2:'#55595f',3:'#9a8a74',4:'#5d9a4f',5:'#8f7350',6:'#b9ad97',7:'#b9b27c',8:'#8fcfd6',9:'#d8eef7',10:'#7c8a4a',11:'#5fd3e8',12:'#c9c26a',13:'#a99b86',14:'#a58ad8'};
+const TNAME={1:'호수',2:'벽',3:'성',4:'숲',5:'진흙탕',7:'언덕',8:'여울',9:'빙판',10:'가시덤불',11:'샘',12:'갈대밭',13:'돌길',14:'마력 수정'};
+// 칸별 이동 속도 배율 (진흙탕 절반 · 언덕 0.8 · 여울 절반 · 빙판 1.6 · 돌길 1.5 …)
+const SPD=new Float32Array(16).fill(1);SPD[T_MUD]=0.5;SPD[T_HILL]=0.8;SPD[T_SHOAL]=0.5;SPD[T_ICE]=1.6;SPD[T_THORN]=0.85;SPD[T_REED]=0.9;SPD[T_ROAD]=1.5;
+// 새 지형: 스테이지 10부터 10스테이지마다 하나씩. 처음 나오는 스테이지에서 특성·유리한 병종을 소개
+const TERR_NEW=[
+  {k:'hill',t:T_HILL,at:10,icon:'⛰',name:'언덕',desc:'언덕 위의 궁수·투척기는 사거리 30% 증가. 오르막이라 이동은 20% 느림',good:['archer','cat']},
+  {k:'shoal',t:T_SHOAL,at:20,icon:'🌊',name:'여울',desc:'얕은 물이라 건널 수 있지만 이동이 절반. 물속 병사는 피해를 25% 더 받음',good:['archer','cat']},
+  {k:'ice',t:T_ICE,at:30,icon:'🧊',name:'빙판',desc:'미끄러워 이동이 60% 빨라짐 — 돌진 거리를 금방 채움',good:['cav','ninja']},
+  {k:'lava',t:T_LAKE,at:40,icon:'🌋',name:'용암',desc:'통과 불가(원거리 공격은 넘어감). 바로 옆 칸도 뜨거워 초당 체력 3%씩 잃음',good:['archer','cat']},
+  {k:'thorn',t:T_THORN,at:50,icon:'🌵',name:'가시덤불',desc:'안에 있으면 초당 체력 2%씩 잃음. 탱커·대방패는 갑옷 덕에 절반',good:['tank','hex']},
+  {k:'spring',t:T_SPRING,at:60,icon:'💧',name:'샘',desc:'안에 있으면 초당 체력 3%씩 회복 — 먼저 차지하는 쪽이 유리',good:['tank','hex']},
+  {k:'reed',t:T_REED,at:70,icon:'🌾',name:'갈대밭',desc:'안에 숨은 병사는 4칸 안까지 다가와야 보임 — 기습에 좋음',good:['ninja','cav']},
+  {k:'road',t:T_ROAD,at:80,icon:'🛤',name:'돌길',desc:'포장된 길이라 이동이 50% 빨라짐 — 느린 병종의 행군에 좋음',good:['hex','cat']},
+  {k:'crystal',t:T_CRYSTAL,at:90,icon:'💎',name:'마력 수정',desc:'수정 위에 선 병사의 공격력 30% 증가',good:['inf','archer']}];
+const TNEW={};TERR_NEW.forEach(o=>TNEW[o.k]=o);
+const terrOpen=(k,st)=>!TNEW[k]||st>=TNEW[k].at;
+// 바이옴 5개: 스테이지 20까지는 초원, 그 뒤로는 불규칙하게 바뀜. 바이옴마다 땅 색과 나오는 지형이 다름 (해변엔 호수 없음 등)
+const BIOMES={
+  grass:{name:'초원',icon:'🌿',ground:'#cfdcae',pool:['forest','forest','mud','lake','wall','wall','hill','shoal','ice','thorn','spring','reed','road','crystal']},
+  beach:{name:'해변',icon:'🏖',ground:'#eadcae',pool:['forest','shoal','shoal','wall','hill','spring','reed','reed','road','crystal'],col:{4:'#4f9a5a',7:'#dccb8f',2:'#8b8170'}},
+  snow:{name:'설원',icon:'❄',ground:'#e6ecf1',pool:['forest','forest','lake','wall','wall','hill','ice','ice','spring','road','crystal'],col:{4:'#3f6e55',7:'#cfd8e0',1:'#7fb2d8',2:'#6c7480'}},
+  volcano:{name:'화산',icon:'🌋',ground:'#9b8c80',pool:['lava','lava','wall','wall','hill','mud','thorn','road','crystal'],col:{5:'#5d4b44',7:'#7d6b5f',2:'#3f3a38',10:'#6b5a3f',3:'#c4b393'}},
+  desert:{name:'사막',icon:'🏜',ground:'#e3cd97',pool:['hill','hill','wall','mud','thorn','thorn','spring','reed','road','crystal'],col:{5:'#c9a86a',7:'#d6b77a',2:'#9a7d55',10:'#5f8a4a',11:'#4fc6dc'}}};
+const BIO_KEYS=['beach','snow','volcano','desert','grass'];
+let BIO_SCHED=null;
+function biomeOf(st){
+  if(st<=20)return'grass';
+  if(!BIO_SCHED){BIO_SCHED=[];const r=mulberry32(4242);let s=21,prev='grass';
+    while(s<=MAX_STAGE+1){const len=6+Math.floor(r()*9),un=TERR_NEW.filter(o=>o.at>=s&&o.at<s+len).map(o=>o.k);
+      let cand=BIO_KEYS.filter(b=>b!==prev);const fit=cand.filter(b=>un.every(k=>BIOMES[b].pool.includes(k)));if(fit.length)cand=fit;
+      const b=cand[Math.floor(r()*cand.length)];for(let i=0;i<len;i++)BIO_SCHED[s+i]=b;prev=b;s+=len}}
+  return BIO_SCHED[st]||'grass';
+}
 const KEY='shapeWar.v1';
 
 // ================= 유틸 =================
@@ -332,10 +368,10 @@ const mkCamp=()=>({n:0,cols:3,x:0,y:0,placed:false});
 const CAMP_PACK=5,CAMP_PRICE=2,CAMP_GAP=5,CAMP_UNLOCK=10;
 const campUnlocked=(st=S.stage)=>(PV&&PV.mode==='fair')||st>=CAMP_UNLOCK;   // 진은 스테이지 10부터 (적도 마찬가지)   // 진: 5칸에 2원, 적 진영·상대 진에서 5칸 이상 떨어져야 함
 const mkRec=()=>({w:0,l:0,crowns:0,stars:0,streak:0,best:0,fast:0,list:[]});
-function newGame(){S={skl:normSkl(),stage:1,money:25,army:zero(),squads:[mkSquad(),mkSquad()],campCells:0,camps:[mkCamp()],step:1,fieldCols:null,best:{},sd:null,lossStreak:0,autoJoin:true,
+function newGame(){S={skl:normSkl(),tseen:[],stage:1,money:25,army:zero(),squads:[mkSquad(),mkSquad()],campCells:0,camps:[mkCamp()],step:1,fieldCols:null,best:{},sd:null,lossStreak:0,autoJoin:true,
   rec:mkRec(),ach:{},presets:[],daily:{last:'',streak:0},pvp:{pts:1000,w:0,l:0,fw:0,fl:0,dw:0,dl:0},clear:false};F=null;B=null;selSquad=0;selCamp=0}
 // ---- 저장: 이 브라우저에 자동 저장(localStorage) + 저장 파일 내보내기/불러오기 ----
-const SAVE_FIELDS=['stage','money','army','squads','campCells','camps','fieldCols','best','sd','lossStreak','autoJoin','rec','ach','presets','daily','pvp','clear','skl'];
+const SAVE_FIELDS=['stage','money','army','squads','campCells','camps','fieldCols','best','sd','lossStreak','autoJoin','rec','ach','presets','daily','pvp','clear','skl','tseen'];
 let SAVE_KEY=KEY;   // 게스트: KEY, 로그인하면 계정마다 따로
 let storageOK=false;
 function checkStorage(){try{const k=KEY+'.test';localStorage.setItem(k,'1');localStorage.removeItem(k);storageOK=true}catch(e){storageOK=false}}
@@ -485,7 +521,7 @@ function applySave(d){
   S.pvp=Object.assign({pts:1000,w:0,l:0,fw:0,fl:0,dw:0,dl:0},S.pvp);S.clear=!!S.clear;if(S.stage>MAX_STAGE){S.stage=MAX_STAGE;S.clear=true;S.sd=null}   // 300 넘는 옛 저장 → 전체 클리어로
   S.rec=Object.assign(mkRec(),S.rec);if(!Array.isArray(S.rec.list))S.rec.list=[];
   S.ach=S.ach&&typeof S.ach==='object'?S.ach:{};S.presets=Array.isArray(S.presets)?S.presets:[];
-  S.daily=Object.assign({last:'',streak:0},S.daily);S.skl=normSkl(S.skl);S.pvp=Object.assign({pts:1000,w:0,l:0},S.pvp);
+  S.daily=Object.assign({last:'',streak:0},S.daily);S.skl=normSkl(S.skl);if(!Array.isArray(S.tseen))S.tseen=TERR_NEW.filter(o=>o.at<S.stage).map(o=>o.k);S.pvp=Object.assign({pts:1000,w:0,l:0},S.pvp);
   return true;
 }
 let localStamp=0,touched=false;   // 이 브라우저에서 불러온 진도의 저장 시각 / 이번 방문에 조작했는지
@@ -707,56 +743,103 @@ function buildField(){
   if(V.wx!==null&&k!==1){V.wx*=k;V.wy*=k}
   layout();
 }
-function featurePlan(stage,rng){
+function featurePlan(stage,rng,bio){
   if(stage<=2)return[];
   const fixed={3:['forest','forest'],4:['forest','mud','mud'],5:['lake','forest','mud'],6:['wall','wall','forest','mud'],7:['castle','wall','lake','forest']};
-  if(fixed[stage])return fixed[stage];
-  const n=Math.min(4+Math.floor((stage-7)/2),9),pool=['forest','mud','lake','wall','wall','forest'],out=[];
-  if(rng()<0.6)out.push('castle');if(stage>=10&&rng()<0.4)out.push('castle');
-  while(out.length<n)out.push(pool[Math.floor(rng()*pool.length)]);
-  return out;
+  let out;
+  if(fixed[stage])out=fixed[stage].slice();
+  else{const n=Math.min(4+Math.floor((stage-7)/2),9),pool=BIOMES[bio].pool.filter(k=>terrOpen(k,stage));out=[];
+    if(rng()<0.6)out.push('castle');if(stage>=10&&rng()<0.4)out.push('castle');
+    while(out.length<n)out.push(pool[Math.floor(rng()*pool.length)])}
+  const nw=TERR_NEW.find(o=>o.at===stage);if(nw&&BIOMES[bio].pool.includes(nw.k)&&!out.includes(nw.k))out.push(nw.k);   // 새 지형이 열리는 스테이지엔 꼭 나옴
+  // 전쟁터를 가로지르는 것(강·길)을 먼저, 그다음 성·벽·큰 지형
+  const PR={road:0,shoal:1,castle:2,wall:3,lake:4,lava:4};if(nw)PR[nw.k]=-1;   // 새 지형은 자리가 남아 있을 때 먼저
+  return out.map((k,i)=>[k,i]).sort((x,y)=>(PR[x[0]]??5)-(PR[y[0]]??5)||x[1]-y[1]).map(x=>x[0]);
 }
 function genTerrain(){
-  const rng=mulberry32(F.stage*1013+7);
-  for(const f of featurePlan(F.stage,rng)){
+  const rng=mulberry32(F.stage*1013+7),bio=F.pvp?'grass':biomeOf(F.stage);F.bio=bio;F.lava=null;F.heat=null;F.kinds=[];
+  for(const f of featurePlan(F.stage,rng,bio)){
     if(F.pvp&&f==='castle')continue;   // PvP엔 한쪽만 유리한 성 없음
-    const sT=F.T.slice(),sC=F.cid.slice(),nc=F.castles.length;
-    applyFeature(f,rng);
-    if(!connected()){F.T=sT;F.cid=sC;F.castles.length=nc}
+    for(let tr=0;tr<10;tr++){   // 다른 지형과 겹치지 않는(2칸 띄운) 자리를 찾을 때까지 몇 번 다시
+      const sh=shapeOf(f,rng);if(!sh||!sh.cells.length||overlaps(sh))continue;
+      const sT=F.T.slice(),sC=F.cid.slice(),nc=F.castles.length,sL=F.lava&&F.lava.slice();
+      applyShape(f,sh);
+      if(connected()){if(!F.kinds.includes(f))F.kinds.push(f);break}
+      F.T=sT;F.cid=sC;F.castles.length=nc;if(F.lava)F.lava=sL}
   }
+  if(F.lava){const {cols,rows}=F;F.heat=new Uint8Array(cols*rows);   // 용암 바로 옆 칸: 뜨거움
+    for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){const i=x+y*cols;if(F.lava[i])continue;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=x+dx,ny=y+dy;if(nx>=0&&ny>=0&&nx<cols&&ny<rows&&F.lava[nx+ny*cols]){F.heat[i]=1;dy=dx=2}}}}
+  F.env=F.kinds.some(k=>TNEW[k]);   // 칸에 따라 달라지는 효과(언덕·여울·가시·샘·갈대·수정·용암)가 있는지
 }
-function applyFeature(kind,rng){
-  const {cols,rows,T}=F,r=()=>rng();
-  if(kind==='forest'||kind==='mud'||kind==='lake'){
-    const R={forest:[.22,.78,.1,.9,.04,.09,.08,.2],mud:[.33,.67,.15,.85,.04,.08,.1,.22],lake:[.38,.62,.2,.8,.03,.07,.12,.28]}[kind];
-    const cx=lerp(R[0],R[1],r())*cols,cy=lerp(R[2],R[3],r())*rows,rx=lerp(R[4],R[5],r())*cols,ry=lerp(R[6],R[7],r())*rows,ph=r()*6.28;
-    const tt=kind==='forest'?T_FOREST:kind==='mud'?T_MUD:T_LAKE;
-    for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
-      const dx=(x+.5-cx)/rx,dy=(y+.5-cy)/ry,a=Math.atan2(dy,dx);
-      if(dx*dx+dy*dy<=1+0.18*Math.sin(a*3+ph)){const i=x+y*cols;
-        if(T[i]===T_GRASS||(tt===T_LAKE&&(T[i]===T_FOREST||T[i]===T_MUD)))T[i]=tt}
-    }
-  }else if(kind==='wall'){
-    const vert=r()<0.7,x=lerp(.36,.64,r())*cols,y=lerp(.15,.85,r())*rows,len=lerp(.2,.45,r())*rows,ang=lerp(.5,1.1,r())*(r()<.5?1:-1);
-    const th=Math.max(1,Math.round(cols/70));
-    let x0,y0,x1,y1;
-    if(vert){x0=x1=x;y0=y-len/2;y1=y+len/2}else{x0=x-Math.cos(ang)*len/2;x1=x+Math.cos(ang)*len/2;y0=y-Math.sin(ang)*len/2;y1=y+Math.sin(ang)*len/2}
-    const vx=x1-x0,vy=y1-y0,L2=vx*vx+vy*vy||1;
-    for(let cy=0;cy<rows;cy++)for(let cx=0;cx<cols;cx++){
-      const px=cx+.5,py=cy+.5;let t=((px-x0)*vx+(py-y0)*vy)/L2;t=clamp(t,0,1);
-      const d=Math.hypot(px-(x0+vx*t),py-(y0+vy*t));
-      if(d<=th/2+0.05){const i=cx+cy*cols;if(T[i]!==T_CASTLE)T[i]=T_WALL}
-    }
-  }else if(kind==='castle'){
-    const w=Math.max(3,Math.round(cols*0.05));
-    let x0=Math.round(lerp(.64,.665,r())*cols);x0=Math.min(x0,F.zoneE[0]-w-1);
-    const h=Math.max(4,Math.round(lerp(.18,.3,r())*rows));
-    const y0=clamp(Math.round(lerp(.2,.8,r())*rows-h/2),1,rows-h-1);
-    const id=F.castles.length,cells=[];
-    for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++){const i=x+y*cols;T[i]=T_CASTLE;F.cid[i]=id;cells.push(i)}
-    const hp=200+F.stage*40;
-    F.castles.push({id,side:1,hp,maxHp:hp,cells,alive:true,x0,y0,x1:x0+w,y1:y0+h,flash:0});
+// 모양 만들기 (칸 목록) — 덩어리(원 여러 개), 울퉁불퉁한 타원, 작은 무더기, 강·길 띠, 직사각형 벽, 여러 모양의 성
+function shapeOf(kind,rng){
+  const {cols,rows}=F,r=()=>rng(),L=(a,b)=>a+(b-a)*r(),cells=[],seen=new Set(),sc=Math.max(1,cols/64);   // sc: 넓은 전쟁터에선 작은 지형도 크게
+  const add=(x,y)=>{if(x<0||y<0||x>=cols||y>=rows)return;const i=x+y*cols;if(!seen.has(i)){seen.add(i);cells.push(i)}};
+  const circ=(cx,cy,rx,ry)=>{for(let y=Math.floor(cy-ry);y<=Math.ceil(cy+ry);y++)for(let x=Math.floor(cx-rx);x<=Math.ceil(cx+rx);x++){const dx=(x+.5-cx)/rx,dy=(y+.5-cy)/ry;if(dx*dx+dy*dy<=1)add(x,y)}};
+  const blob=(cx,cy,R,k)=>{circ(cx,cy,R*0.7,R*0.6);for(let i=0;i<k;i++){const a=r()*6.283,d=R*0.5*r(),rr=R*L(0.35,0.7);circ(cx+Math.cos(a)*d,cy+Math.sin(a)*d*0.8,rr,rr*L(0.7,1))}};
+  const wob=(cx,cy,rx,ry)=>{const ph=r()*6.28,f=2+Math.floor(r()*3);for(let y=Math.floor(cy-ry*1.3);y<=Math.ceil(cy+ry*1.3);y++)for(let x=Math.floor(cx-rx*1.3);x<=Math.ceil(cx+rx*1.3);x++){
+    const dx=(x+.5-cx)/rx,dy=(y+.5-cy)/ry,a=Math.atan2(dy,dx);if(dx*dx+dy*dy<=1+0.22*Math.sin(a*f+ph))add(x,y)}};
+  const band=(pts,w)=>{for(let j=0;j+1<pts.length;j++){const [x0,y0]=pts[j],[x1,y1]=pts[j+1],n=Math.ceil(Math.hypot(x1-x0,y1-y0)*2);
+    for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=y0+(y1-y0)*i/n;circ(x,y,w/2,w/2)}}};
+  const area=(x0,x1,y0,y1,Rmin,Rmax)=>{const cx=L(x0,x1)*cols,cy=L(y0,y1)*rows,R=L(Rmin,Rmax)*cols;return[cx,cy,R]};
+  if(kind==='castle'){
+    const w=Math.max(3,Math.round(cols*0.05)),h=Math.max(4,Math.round(L(.18,.3)*rows));
+    let x0=Math.round(L(.62,.66)*cols);x0=Math.min(x0,F.zoneE[0]-w-2);const y0=clamp(Math.round(L(.2,.8)*rows-h/2),2,rows-h-2);
+    const rects=[{x0,y0,x1:x0+w,y1:y0+h}],v=Math.floor(r()*5),e=Math.max(2,Math.round(w*0.7));   // 0 네모 1 ㄱ자 2 T자 3 십자 4 팔각
+    if(v===1){const top=r()<.5,hh=Math.max(2,Math.round(h*0.3));rects.push({x0:x0-e,y0:top?y0:y0+h-hh,x1:x0,y1:top?y0+hh:y0+h})}
+    else if(v===2){const hh=Math.max(2,Math.round(h*0.3)),yy=y0+Math.round((h-hh)/2);rects.push({x0:x0-e,y0:yy,x1:x0,y1:yy+hh})}
+    else if(v===3){const hh=Math.max(2,Math.round(h*0.3)),yy=y0+Math.round((h-hh)/2);rects.push({x0:x0-e,y0:yy,x1:x0,y1:yy+hh},{x0:x0+w,y0:yy,x1:Math.min(F.zoneE[0]-1,x0+w+e),y1:yy+hh})}
+    else if(v===4&&w>=4){rects[0]={x0,y0:y0+1,x1:x0+w,y1:y0+h-1};rects.push({x0:x0+1,y0,x1:x0+w-1,y1:y0+1},{x0:x0+1,y0:y0+h-1,x1:x0+w-1,y1:y0+h})}
+    for(const q of rects)for(let y=q.y0;y<q.y1;y++)for(let x=q.x0;x<q.x1;x++)add(x,y);
+    return{cells,rects};
   }
+  if(kind==='wall'){   // 벽은 직사각형 (세로 70% · 가로 30%)
+    const th=Math.max(1,Math.round(cols/70)+(r()<.3?1:0)),vert=r()<0.7,x=Math.round(L(.36,.64)*cols),y=Math.round(L(.15,.85)*rows);
+    const len=Math.round(vert?L(.18,.42)*rows:L(.08,.2)*cols),w=vert?th:len,h=vert?len:th,x0=clamp(x-(w>>1),1,cols-w-1),y0=clamp(y-(h>>1),1,rows-h-1);
+    for(let yy=y0;yy<y0+h;yy++)for(let xx=x0;xx<x0+w;xx++)add(xx,yy);return{cells};
+  }
+  if(kind==='shoal'&&r()<0.6){   // 강: 위에서 아래로 가로지르는 얕은 물
+    const pts=[],xc=L(.42,.58)*cols;for(let k=0;k<=5;k++)pts.push([xc+L(-.05,.05)*cols,-1+k*(rows+2)/5]);band(pts,L(3,5));return{cells,cross:true}}
+  if(kind==='road'){   // 길: 양쪽 배치 구역 사이를 잇는 띠 (강은 다리로 건넘)
+    const pts=[],yc=L(.25,.75)*rows;for(let k=0;k<=6;k++)pts.push([F.zoneP[1]-3+k*(F.zoneE[0]-F.zoneP[1]+6)/6,yc+L(-.08,.08)*rows]);band(pts,L(2,3));return{cells,cross:true}}
+  let cx,cy,R;
+  if(kind==='spring'){[cx,cy]=area(.42,.58,.25,.75,0,0);circ(cx,cy,L(2,3.5)*sc,L(1.8,3)*sc);return{cells}}
+  if(kind==='crystal'||kind==='thorn'||kind==='reed'&&r()<.5){   // 작은 무더기 여러 개
+    [cx,cy,R]=area(.32,.68,.15,.85,kind==='crystal'?.03:.05,kind==='crystal'?.05:.09);const n=kind==='crystal'?3+Math.floor(r()*3):4+Math.floor(r()*4);
+    for(let i=0;i<n;i++){const a=r()*6.283,d=R*Math.sqrt(r()),rr=(kind==='crystal'?L(1,1.7):L(1.3,2.6))*sc;circ(cx+Math.cos(a)*d,cy+Math.sin(a)*d*0.8,rr,rr*L(.7,1))}return{cells}}
+  const Z={forest:[.22,.78,.1,.9,.04,.09],mud:[.33,.67,.15,.85,.035,.075],lake:[.38,.62,.2,.8,.03,.07],lava:[.38,.62,.2,.8,.03,.07],hill:[.3,.7,.15,.85,.04,.08],
+    shoal:[.35,.65,.2,.8,.035,.07],ice:[.3,.7,.15,.85,.04,.09],reed:[.25,.75,.12,.88,.04,.08]}[kind];
+  if(!Z)return null;
+  [cx,cy,R]=area(Z[0],Z[1],Z[2],Z[3],Z[4],Z[5]);
+  if(r()<0.5)blob(cx,cy,R,3+Math.floor(r()*3));else wob(cx,cy,R,R*L(.9,1.6)*rows/cols*1.6);
+  return{cells};
+}
+// 다른 지형(풀밭이 아닌 칸)과 2칸 안에 닿거나 왕관 자리에 걸리면 겹침. 강·길은 서로(다리)만 건널 수 있음
+function overlaps(sh){
+  const {cols,rows,T}=F,cy0=Math.floor(rows/2-CROWN/2)-3,cy1=cy0+CROWN+6;
+  for(const i of sh.cells){const x=i%cols,y=(i-x)/cols;
+    if((x<CROWN+3||x>=cols-CROWN-3)&&y>=cy0&&y<=cy1)return true;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=cols||ny>=rows)continue;const t=T[nx+ny*cols];
+      if(t===T_GRASS)continue;if(sh.cross&&(t===T_SHOAL||t===T_ROAD))continue;return true}}
+  return false;
+}
+function applyShape(kind,sh){
+  const {cols,T}=F;
+  if(kind==='castle'){const id=F.castles.length,rs=sh.rects;let x0=1e9,y0=1e9,x1=-1,y1=-1;
+    for(const i of sh.cells){T[i]=T_CASTLE;F.cid[i]=id}
+    for(const q of rs){x0=Math.min(x0,q.x0);y0=Math.min(y0,q.y0);x1=Math.max(x1,q.x1);y1=Math.max(y1,q.y1)}
+    const hp=200+F.stage*40,k={id,side:1,hp,maxHp:hp,cells:sh.cells.slice(),alive:true,x0,y0,x1,y1,rects:rs,flash:0,gar:[]};
+    // 수비대: 성 바깥 가장자리 칸에 궁수(▲)·투척기(⬟). 적이 가진 가장 높은 합체 단계로
+    const edge=sh.cells.filter(i=>{const x=i%cols,y=(i-x)/cols;return [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>T[x+dx+(y+dy)*cols]!==T_CASTLE)}).sort((a,b)=>a-b);
+    // 수비대 크기: 적군의 3% 정도(병사 몫). 3명 이상 서도록 합체 단계를 고르고 최대 10명
+    const st=F.stage,W=Math.max(2,Math.round(sumw(F.ecomp||{})*0.03)),tier=[3,2,1,0].find(m=>!m||(st+1>=TIER[m].at&&W>=3*10**m));
+    const n=Math.min(edge.length,10,Math.max(2,Math.round(W/10**tier))),step=edge.length/n;
+    for(let j=0;j<n;j++){const i=edge[Math.floor(j*step)],x=i%cols,y=(i-x)/cols,b=st>=5&&j%3===2?'cat':'archer';k.gar.push({x:x+.5,y:y+.5,t:tk(b,tier)})}
+    F.castles.push(k);return}
+  const tt={forest:T_FOREST,mud:T_MUD,lake:T_LAKE,lava:T_LAKE,wall:T_WALL,hill:T_HILL,shoal:T_SHOAL,ice:T_ICE,thorn:T_THORN,spring:T_SPRING,reed:T_REED,road:T_ROAD,crystal:T_CRYSTAL}[kind];
+  if(kind==='lava'&&!F.lava)F.lava=new Uint8Array(F.cols*F.rows);
+  for(const i of sh.cells){if(T[i]===T_CASTLE)continue;T[i]=tt;if(kind==='lava')F.lava[i]=1}
 }
 // 왕관: 전쟁터 양 끝 가운데의 5×5. 공격은 하지 않고, 부서지면 그 편이 짐
 // 체력: 랭크마다 다름 (스테이지 모드는 양쪽 다 내 랭크 기준)
@@ -766,7 +849,7 @@ function placeCrowns(){
   F.crowns=[];
   for(const s of [0,1]){const x0=s?cols-CROWN:0,id=F.castles.length,cells=[];
     for(let y=y0;y<y0+CROWN;y++)for(let x=x0;x<x0+CROWN;x++){const i=x+y*cols;T[i]=T_CASTLE;F.cid[i]=id;cells.push(i)}
-    const kh=PV&&PV.sd.crownHp?PV.sd.crownHp[s]:hp,k={id,side:s,crown:true,hp:kh,maxHp:kh,cells,alive:true,x0,y0,x1:x0+CROWN,y1:y0+CROWN,flash:0};
+    const kh=PV&&PV.sd.crownHp?PV.sd.crownHp[s]:hp,k={id,side:s,crown:true,hp:kh,maxHp:kh,cells,alive:true,x0,y0,x1:x0+CROWN,y1:y0+CROWN,rects:[{x0,y0,x1:x0+CROWN,y1:y0+CROWN}],flash:0,gar:[]};
     F.castles.push(k);F.crowns[s]=k}
 }
 function connected(){
@@ -890,6 +973,8 @@ function deploySmart(list,side,onlyUnplaced){
   for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){const i=x+y*cols,t=T[i];
     if(t===T_MUD){penR[i]+=4;penM[i]+=4}
     if(t===T_FOREST){penR[i]+=10;penM[i]-=0.5}
+    if(t===T_SHOAL){penR[i]+=4;penM[i]+=4}else if(t===T_THORN){penR[i]+=6;penM[i]+=5}else if(t===T_HILL)penR[i]-=2;else if(t===T_SPRING||t===T_CRYSTAL){penR[i]-=1;penM[i]-=1}else if(t===T_REED)penM[i]-=0.5;
+    if(F.heat&&F.heat[i]){penR[i]+=6;penM[i]+=6}
     for(let k=1;k<=10;k++){const xx=x+fwd*k;if(xx<0||xx>=cols)break;const tt=T[xx+y*cols];if(tt===T_LAKE){penR[i]-=2;break}if(tt===T_WALL||tt===T_CASTLE){penR[i]+=3;break}}}
   const [x0,x1]=deployXRange(side);
   const items=list.map((s,i)=>({s,i,fm:formation(s.comp,s.cols,side?-1:1)})).filter(o=>o.fm.n&&!(onlyUnplaced&&o.s.placed));
@@ -1155,41 +1240,99 @@ function drawMinimap(){
     ctx.imageSmoothingEnabled=false;ctx.drawImage(MM.uc,b.x,b.y,b.w,b.h);ctx.imageSmoothingEnabled=true}
   // 성·왕관
   const kx=b.w/F.cols,ky=b.h/F.rows;
-  for(const k of F.castles){if(!k.alive)continue;ctx.fillStyle=k.side?'#ff5a4e':'#4f8fff';ctx.fillRect(b.x+k.x0*kx,b.y+k.y0*ky,Math.max(2,(k.x1-k.x0)*kx),Math.max(2,(k.y1-k.y0)*ky));
+  for(const k of F.castles){if(!k.alive)continue;ctx.fillStyle=k.side?'#ff5a4e':'#4f8fff';for(const q of k.rects)ctx.fillRect(b.x+q.x0*kx,b.y+q.y0*ky,Math.max(2,(q.x1-q.x0)*kx),Math.max(2,(q.y1-q.y0)*ky));
     if(k.crown){ctx.strokeStyle='#ffe066';ctx.lineWidth=1.5;ctx.strokeRect(b.x+k.x0*kx-1,b.y+k.y0*ky-1,Math.max(2,(k.x1-k.x0)*kx)+2,Math.max(2,(k.y1-k.y0)*ky)+2)}}
   // 지금 보고 있는 곳
   const x0=clamp(-L.ox/L.cell,0,F.cols),x1=clamp((L.W-L.ox)/L.cell,0,F.cols),y0=clamp(-L.oy/L.cell,0,F.rows),y1=clamp((L.H-L.oy)/L.cell,0,F.rows);
   ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.strokeRect(b.x+x0*kx,b.y+y0*ky,(x1-x0)*kx,(y1-y0)*ky);
   ctx.strokeStyle='#ffffff55';ctx.lineWidth=1;ctx.strokeRect(b.x-3.5,b.y-3.5,b.w+7,b.h+7);ctx.restore();
 }
+// 색 밝기 바꾸기 (f<1 어둡게, f>1 밝게) — 같은 색은 한 번만 계산
+const SHC=new Map();
+function shade(hex,f){const key=hex+f;let v=SHC.get(key);if(v)return v;const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;
+  if(f<1){r*=f;g*=f;b*=f}else{const k=f-1;r+=(255-r)*k;g+=(255-g)*k;b+=(255-b)*k}
+  v='rgb('+(r|0)+','+(g|0)+','+(b|0)+')';SHC.set(key,v);return v}
+function tcolOf(t,i){if(t===T_LAKE&&F.lava&&F.lava[i])return'#d9542c';const b=BIOMES[F.bio||'grass'];return b&&b.col&&b.col[t]||TCOL[t]}
+// 지형 그림 (바뀔 때만 한 번): 바이옴 땅 색 + 칸마다 입체 느낌 (높은 것은 그림자·윗면·앞면, 물은 물가 쪽이 깊어 보이게)
 function renderTerrain(){F.tver=(F.tver||0)+1;
-  const c=terrainCell(),d=L.dpr,{cols,rows,T}=F;F.tcCell=c;
-  tc.width=Math.max(1,Math.ceil(cols*c*d));tc.height=Math.max(1,Math.ceil(rows*c*d));tctx.setTransform(d,0,0,d,0,0);
-  tctx.fillStyle='#cfdcae';tctx.fillRect(0,0,cols*c,rows*c);
-  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
-    const t=T[x+y*cols],X=x*c,Y=y*c,h=hash2(x,y);
-    if(t===T_GRASS){if((x+y)%2){tctx.fillStyle='rgba(0,0,0,0.028)';tctx.fillRect(X,Y,c,c)}continue}
-    tctx.fillStyle=TCOL[t];tctx.fillRect(X,Y,c+0.6,c+0.6);
+  const c=terrainCell(),d=L.dpr,{cols,rows,T}=F;F.tcCell=c;const bio=BIOMES[F.bio||'grass']||BIOMES.grass,lava=F.lava,heat=F.heat,g=tctx;
+  tc.width=Math.max(1,Math.ceil(cols*c*d));tc.height=Math.max(1,Math.ceil(rows*c*d));g.setTransform(d,0,0,d,0,0);
+  g.fillStyle=bio.ground;g.fillRect(0,0,cols*c,rows*c);
+  const at=(x,y)=>x<0||y<0||x>=cols||y>=rows?-1:T[x+y*cols],wet=(x,y)=>{const t=at(x,y);return t===T_LAKE||t===T_SHOAL};
+  const gd=shade(bio.ground,0.9),gl=shade(bio.ground,1.08),so=c*0.28,lw=Math.max(1,c*0.07);
+  // 1) 땅 무늬 · 높은 것(벽·성)의 그림자 · 용암 옆 열기
+  g.fillStyle='rgba(0,0,0,0.028)';
+  for(let y=0;y<rows;y++)for(let x=(y&1);x<cols;x+=2)if(T[x+y*cols]===T_GRASS)g.fillRect(x*c,y*c,c,c);
+  if(c>=5)for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){if(T[x+y*cols]!==T_GRASS)continue;const h=hash2(x,y);if(h<0.14){g.fillStyle=h<0.07?gd:gl;g.fillRect(x*c+c*hash2(y,x)*0.7,y*c+c*h*5,c*0.24,c*0.14)}}
+  g.fillStyle='rgba(0,0,0,0.2)';
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){const t=T[x+y*cols];if(t===T_WALL||t===T_CASTLE)g.fillRect(x*c+so,y*c+so,c,c)}
+  if(heat){g.fillStyle='rgba(255,90,30,0.16)';for(let i=0;i<heat.length;i++)if(heat[i]){const x=i%cols;g.fillRect(x*c,(i-x)/cols*c,c,c)}}
+  // 2) 칸마다
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){const i=x+y*cols,t=T[i];if(t===T_GRASS||t===T_CASTLE)continue;
+    const X=x*c,Y=y*c,h=hash2(x,y),h2=hash2(y,x),col=tcolOf(t,i);
+    if(t!==T_FOREST&&t!==T_CRYSTAL&&t!==T_REED){g.fillStyle=col;g.fillRect(X,Y,c+0.6,c+0.6)}
+    else{g.fillStyle=t===T_FOREST?shade(col,1.05):t===T_REED?shade(col,1.08):shade(bio.ground,0.95);g.fillRect(X,Y,c+0.6,c+0.6)}
     if(c<4)continue;
-    if(t===T_FOREST){tctx.fillStyle='#336f2c';tctx.beginPath();tctx.arc(X+c*(0.35+h*0.3),Y+c*(0.35+hash2(y,x)*0.3),c*0.3,0,7);tctx.fill()}
-    else if(t===T_MUD){tctx.fillStyle='#735a3c';tctx.beginPath();tctx.arc(X+c*(0.2+h*0.6),Y+c*(0.2+hash2(y,x)*0.6),c*0.12,0,7);tctx.fill()}
-    else if(t===T_LAKE&&h<0.25){tctx.strokeStyle='rgba(255,255,255,0.45)';tctx.lineWidth=1;tctx.beginPath();tctx.moveTo(X+c*.2,Y+c*.5);tctx.quadraticCurveTo(X+c*.5,Y+c*.3,X+c*.8,Y+c*.5);tctx.stroke()}
-    else if(t===T_WALL){tctx.strokeStyle='rgba(0,0,0,0.35)';tctx.lineWidth=1;tctx.strokeRect(X+.5,Y+.5,c-1,c-1)}
-    else if(t===T_RUBBLE){tctx.fillStyle='#8e826e';tctx.fillRect(X+c*h*0.6,Y+c*hash2(y,x)*0.6,c*0.3,c*0.25)}
+    if(t===T_FOREST){const tx=X+c*(0.35+h*0.3),ty=Y+c*(0.35+h2*0.3),R=c*0.36;   // 나무: 그림자 → 잎 → 햇빛 받는 쪽
+      g.fillStyle='rgba(0,0,0,0.22)';g.beginPath();g.arc(tx+c*0.13,ty+c*0.15,R,0,7);g.fill();
+      g.fillStyle=shade(col,0.62);g.beginPath();g.arc(tx,ty,R,0,7);g.fill();g.fillStyle=shade(col,1.15);g.beginPath();g.arc(tx-R*0.32,ty-R*0.32,R*0.42,0,7);g.fill()}
+    else if(t===T_MUD){g.fillStyle=shade(col,0.8);g.beginPath();g.arc(X+c*(0.2+h*0.6),Y+c*(0.2+h2*0.6),c*0.13,0,7);g.fill();if(h<0.3){g.fillStyle=shade(col,1.12);g.fillRect(X+c*h2*0.6,Y+c*0.7,c*0.25,c*0.08)}}
+    else if(t===T_LAKE){
+      if(lava&&lava[i]){g.strokeStyle='#ffd36a';g.lineWidth=lw;g.beginPath();g.moveTo(X+c*h,Y);g.lineTo(X+c*0.5,Y+c*(0.3+h2*0.4));g.lineTo(X+c*h2,Y+c);g.stroke();
+        if(h<0.25){g.fillStyle='#7a2a14';g.beginPath();g.arc(X+c*(0.2+h2*0.6),Y+c*0.4,c*0.16,0,7);g.fill()}}
+      else{if(!wet(x,y-1)){g.fillStyle='rgba(0,20,60,0.18)';g.fillRect(X,Y,c+0.6,c*0.28)}   // 물가 쪽이 깊어 보이게
+        if(h<0.25){g.strokeStyle='rgba(255,255,255,0.45)';g.lineWidth=1;g.beginPath();g.moveTo(X+c*.2,Y+c*.5);g.quadraticCurveTo(X+c*.5,Y+c*.3,X+c*.8,Y+c*.5);g.stroke()}}}
+    else if(t===T_SHOAL){if(!wet(x,y-1)){g.fillStyle='rgba(0,30,60,0.12)';g.fillRect(X,Y,c+0.6,c*0.22)}
+      if(h<0.3){g.fillStyle='rgba(255,255,255,0.45)';g.fillRect(X+c*h2*0.6,Y+c*h*2.5,c*0.32,Math.max(1,c*0.07))}}
+    else if(t===T_WALL){const fr=at(x,y+1)!==T_WALL,th=fr?c*0.62:c+0.6;   // 윗면은 밝게, 아래가 비면 앞면(어둡게) → 솟아 보임
+      g.fillStyle=shade(col,1.22);g.fillRect(X,Y,c+0.6,th);if(fr){g.fillStyle=shade(col,0.7);g.fillRect(X,Y+th,c+0.6,c-th+0.6)}
+      if(at(x-1,y)!==T_WALL){g.fillStyle=shade(col,1.38);g.fillRect(X,Y,Math.max(1,c*0.1),th)}
+      if(c>=6){g.strokeStyle='rgba(0,0,0,0.2)';g.lineWidth=1;g.beginPath();g.moveTo(X,Y+th*0.5);g.lineTo(X+c,Y+th*0.5);const bx=X+c*(y&1?0.3:0.7);g.moveTo(bx,Y);g.lineTo(bx,Y+th*0.5);g.stroke()}}
+    else if(t===T_RUBBLE){g.fillStyle='#8e826e';g.fillRect(X+c*h*0.6,Y+c*h2*0.6,c*0.3,c*0.25);g.fillStyle='rgba(0,0,0,0.15)';g.fillRect(X+c*h*0.6,Y+c*h2*0.6+c*0.25,c*0.3,c*0.08)}
+    else if(t===T_HILL){   // 언덕: 위·왼쪽 가장자리는 밝게, 아래·오른쪽은 어둡게
+      if(at(x,y-1)!==T_HILL){g.fillStyle=shade(col,1.16);g.fillRect(X,Y,c+0.6,c*0.3)}
+      if(at(x-1,y)!==T_HILL){g.fillStyle=shade(col,1.08);g.fillRect(X,Y,c*0.22,c+0.6)}
+      if(at(x,y+1)!==T_HILL){g.fillStyle=shade(col,0.76);g.fillRect(X,Y+c*0.68,c+0.6,c*0.32+0.6)}
+      if(at(x+1,y)!==T_HILL){g.fillStyle=shade(col,0.86);g.fillRect(X+c*0.78,Y,c*0.22+0.6,c+0.6)}
+      if(h<0.18){g.fillStyle=shade(col,0.86);g.fillRect(X+c*h2*0.6,Y+c*0.5,c*0.35,Math.max(1,c*0.08))}}
+    else if(t===T_ICE){g.strokeStyle='rgba(255,255,255,0.8)';g.lineWidth=lw;if(h<0.4){g.beginPath();g.moveTo(X+c*.15,Y+c*(.75-h*.5));g.lineTo(X+c*.65,Y+c*(.3-h*.3));g.stroke()}
+      if(h2<0.12){g.strokeStyle='rgba(110,150,180,0.55)';g.lineWidth=1;g.beginPath();g.moveTo(X+c*.3,Y+c*.2);g.lineTo(X+c*.5,Y+c*.5);g.lineTo(X+c*.4,Y+c*.85);g.stroke()}}
+    else if(t===T_THORN){g.strokeStyle=shade(col,0.5);g.lineWidth=lw;g.beginPath();
+      for(let k=0;k<3;k++){const ax=X+c*(0.18+0.3*k+h*0.08),ay=Y+c*0.85;g.moveTo(ax,ay);g.lineTo(ax+c*(k-1)*0.1,ay-c*(0.45+h2*0.2));g.moveTo(ax,ay-c*0.3);g.lineTo(ax+c*0.12,ay-c*0.38)}g.stroke();
+      if(h<0.22){g.fillStyle='#c0392b';g.beginPath();g.arc(X+c*(0.3+h2*0.4),Y+c*0.35,c*0.07,0,7);g.fill()}}
+    else if(t===T_SPRING){if(at(x,y-1)!==T_SPRING){g.fillStyle='rgba(0,40,80,0.16)';g.fillRect(X,Y,c+0.6,c*0.25)}
+      if(h<0.45){g.strokeStyle='rgba(255,255,255,0.6)';g.lineWidth=1;g.beginPath();g.arc(X+c*(0.3+h2*0.4),Y+c*(0.35+h*0.5),c*0.16,0,7);g.stroke()}}
+    else if(t===T_REED){g.strokeStyle=shade(col,0.62);g.lineWidth=lw;g.beginPath();
+      for(let k=0;k<3;k++){const ax=X+c*(0.2+0.28*k+h*0.1);g.moveTo(ax,Y+c*0.92);g.lineTo(ax+c*(h2-0.5)*0.2,Y+c*0.18)}g.stroke();
+      g.fillStyle='#8a6a3a';for(let k=0;k<3;k+=2){const ax=X+c*(0.2+0.28*k+h*0.1)+c*(h2-0.5)*0.2;g.fillRect(ax-c*0.05,Y+c*0.14,c*0.1,c*0.2)}}
+    else if(t===T_ROAD){g.strokeStyle=shade(col,0.8);g.lineWidth=1;const o=(y&1)?c*0.25:0;g.beginPath();g.moveTo(X,Y+c*0.5);g.lineTo(X+c,Y+c*0.5);g.moveTo(X+o+c*0.25,Y);g.lineTo(X+o+c*0.25,Y+c*0.5);g.moveTo(X+c*0.75-o,Y+c*0.5);g.lineTo(X+c*0.75-o,Y+c);g.stroke()}
+    else if(t===T_CRYSTAL){const cx=X+c*(0.4+h*0.2),cy=Y+c*0.5,w=c*0.3,hh=c*0.42;   // 수정: 그림자 + 밝은 왼쪽 면 + 어두운 오른쪽 면
+      g.fillStyle='rgba(0,0,0,0.2)';g.beginPath();g.ellipse(cx+c*0.1,cy+hh*0.85,w*0.9,c*0.1,0,0,7);g.fill();
+      g.fillStyle=shade(col,1.3);g.beginPath();g.moveTo(cx,cy-hh);g.lineTo(cx-w,cy);g.lineTo(cx,cy+hh);g.closePath();g.fill();
+      g.fillStyle=shade(col,0.8);g.beginPath();g.moveTo(cx,cy-hh);g.lineTo(cx+w,cy);g.lineTo(cx,cy+hh);g.closePath();g.fill()}
   }
+  // 3) 성·왕관
   for(const k of F.castles){if(!k.alive)continue;
     const X=k.x0*c,Y=k.y0*c,W=(k.x1-k.x0)*c,H=(k.y1-k.y0)*c;
     if(k.crown){   // 왕관: 팀 색 받침 + 왕관 그림
-      tctx.fillStyle=k.side?'#f7d6d2':'#d6e4f8';tctx.fillRect(X,Y,W,H);
-      const lw=Math.max(1.5,c*0.2);tctx.strokeStyle=k.side?RED_S:BLUE_S;tctx.lineWidth=lw;tctx.strokeRect(X+lw/2,Y+lw/2,W-lw,H-lw);
-      crownIcon(tctx,X+W/2,Y+H/2+c*0.1,W*0.8,k.side?RED:BLUE,k.side?RED_S:BLUE_S);continue}
-    tctx.strokeStyle='#4d4336';tctx.lineWidth=Math.max(2,c*0.25);tctx.strokeRect(X,Y,W,H);
-    tctx.fillStyle='#6d604f';for(let x=k.x0;x<k.x1;x++){tctx.fillRect(x*c+c*0.15,Y-c*0.35,c*0.5,c*0.35);tctx.fillRect(x*c+c*0.15,Y+H,c*0.5,c*0.35)}
-    tctx.fillStyle='#4d4336';tctx.fillRect(X+W/2-c*0.08,Y+H/2-c*1.2,c*0.16,c*1.2);
-    tctx.fillStyle=RED;tctx.beginPath();tctx.moveTo(X+W/2,Y+H/2-c*1.2);tctx.lineTo(X+W/2+c*0.8,Y+H/2-c*0.95);tctx.lineTo(X+W/2,Y+H/2-c*0.7);tctx.fill();
+      g.fillStyle=k.side?'#f7d6d2':'#d6e4f8';g.fillRect(X,Y,W,H);g.fillStyle=k.side?'#e8b9b3':'#b5cbea';g.fillRect(X,Y+H-c*0.45,W,c*0.45);
+      const lw2=Math.max(1.5,c*0.2);g.strokeStyle=k.side?RED_S:BLUE_S;g.lineWidth=lw2;g.strokeRect(X+lw2/2,Y+lw2/2,W-lw2,H-lw2);
+      crownIcon(g,X+W/2,Y+H/2+c*0.1,W*0.8,k.side?RED:BLUE,k.side?RED_S:BLUE_S);continue}
+    const id=k.id,cst=tcolOf(T_CASTLE),own=(x,y)=>x>=0&&y>=0&&x<cols&&y<rows&&F.cid[x+y*cols]===id;
+    for(const i of k.cells){const x=i%cols,y=(i-x)/cols,cx=x*c,cy=y*c,fr=!own(x,y+1),th=fr?c*0.64:c+0.6;
+      g.fillStyle=(x+y)&1?shade(cst,1.1):shade(cst,1.16);g.fillRect(cx,cy,c+0.6,th);if(fr){g.fillStyle=shade(cst,0.66);g.fillRect(cx,cy+th,c+0.6,c-th+0.6)}}
+    g.strokeStyle='#4d4336';g.lineWidth=Math.max(1.5,c*0.14);g.beginPath();
+    for(const i of k.cells){const x=i%cols,y=(i-x)/cols,cx=x*c,cy=y*c;
+      if(!own(x,y-1)){g.moveTo(cx,cy);g.lineTo(cx+c,cy)}if(!own(x,y+1)){g.moveTo(cx,cy+c);g.lineTo(cx+c,cy+c)}
+      if(!own(x-1,y)){g.moveTo(cx,cy);g.lineTo(cx,cy+c)}if(!own(x+1,y)){g.moveTo(cx+c,cy);g.lineTo(cx+c,cy+c)}}
+    g.stroke();
+    g.fillStyle=shade(cst,0.82);for(const i of k.cells){const x=i%cols,y=(i-x)/cols;if(!own(x,y-1))g.fillRect(x*c+c*0.15,y*c-c*0.32,c*0.5,c*0.32)}   // 성가퀴
+    const q=k.rects[0],fx=(q.x0+q.x1)/2*c,fy=(q.y0+q.y1)/2*c;
+    g.fillStyle='#4d4336';g.fillRect(fx-c*0.08,fy-c*1.2,c*0.16,c*1.2);
+    g.fillStyle=RED;g.beginPath();g.moveTo(fx,fy-c*1.2);g.lineTo(fx+c*0.8,fy-c*0.95);g.lineTo(fx,fy-c*0.7);g.fill();
   }
-  if(c>=8){tctx.strokeStyle='rgba(0,0,0,0.06)';tctx.lineWidth=1;tctx.beginPath();
-    for(let x=0;x<=cols;x++){tctx.moveTo(x*c,0);tctx.lineTo(x*c,rows*c)}for(let y=0;y<=rows;y++){tctx.moveTo(0,y*c);tctx.lineTo(cols*c,y*c)}tctx.stroke()}
+  if(c>=8){g.strokeStyle='rgba(0,0,0,0.05)';g.lineWidth=1;g.beginPath();
+    for(let x=0;x<=cols;x++){g.moveTo(x*c,0);g.lineTo(x*c,rows*c)}for(let y=0;y<=rows;y++){g.moveTo(0,y*c);g.lineTo(cols*c,y*c)}g.stroke()}
   F.dirty=false;
 }
 // 왕관 그림 (가로 s 크기, 가운데 cx,cy)
@@ -1269,6 +1412,10 @@ function drawPrep(){
       for(const u of fm.units){const d=TYPES[u.type];if(!d.ranged)continue;ctx.beginPath();ctx.arc(SX(q.x+u.dx),SY(q.y+u.dy),d.range*c,0,7);ctx.fillStyle=d.base==='cat'?'rgba(255,120,0,0.035)':'rgba(224,72,62,0.05)';ctx.fill()}}
   }
   F.enemySquads.forEach((q,i)=>q.placed&&drawSquadStatic(q,1,i,false,false));
+  for(const k of F.castles){if(!k.alive||!k.gar)continue;   // 성 수비대
+    for(const gq of k.gar){const d=TYPES[gq.t],sz=d.size*c,lw=shapeLW(sz),X=SX(gq.x),Y=SY(gq.y);
+      if(S.step===3&&showRange){ctx.beginPath();ctx.arc(X,Y,d.range*c,0,7);ctx.fillStyle='rgba(224,72,62,0.05)';ctx.fill()}
+      pbStart(RED,lw?RED_S:null,lw);addShape(ctx,d.shape,X,Y,sz,Math.PI);pbAdd();pbFlush();if(d.tier>1)drawCrown(ctx,X,Y,sz,d.tier>2)}}
   S.squads.forEach((q,i)=>{if(!q.placed||!sumc(q.comp))return;const bad=drag&&!drag.valid&&(drag.kind==='all'&&drag.ids.includes(i)||drag.kind==='squad'&&drag.i===i);drawSquadStatic(q,0,i,S.step<2?0:i===selSquad?1:selSet.has(i)?2:0,bad)});
   if(drag&&drag.kind==='box'){const x=SX(Math.min(drag.x0,drag.x1)),y=SY(Math.min(drag.y0,drag.y1)),w=Math.abs(drag.x1-drag.x0)*c,h=Math.abs(drag.y1-drag.y0)*c;
     ctx.fillStyle='rgba(120,180,255,0.12)';ctx.fillRect(x,y,w,h);ctx.setLineDash([4,3]);ctx.strokeStyle='#8fc1ff';ctx.lineWidth=1.5;ctx.strokeRect(x,y,w,h);ctx.setLineDash([])}
@@ -1695,7 +1842,7 @@ function startBattle(){armyOk();
   else planEnemy(act2.map(o=>o.s));
   const ev=PV?null:stageEvent(S.stage),TD=battleTypes(ev);
   B={lod:LODON,units:[],proj:[],fx:[],time:0,speed:B&&SPEEDS.includes(B.speed)?B.speed:lastSpeed(),paused:false,squads:[],over:false,side:[[],[]],uid:0,alive:[1,1],
-     ev,sk:null,buf:[{hT:-1,hs:1,ha:1,sT:-1,sf:1},{hT:-1,hs:1,ha:1,sT:-1,sf:1}],rain:[],aim:null,esk:null,eskAt:30,alert:null,rmx:1.9};
+     ev,sk:null,buf:[{hT:-1,hs:1,ha:1,sT:-1,sf:1},{hT:-1,hs:1,ha:1,sT:-1,sf:1}],rain:[],aim:null,esk:null,eskAt:30,alert:null,rmx:1.9,envT:0};
   if(skillsOn()){B.sk={};for(const k of SKK)if(skOpen(k))B.sk[k]={lv:clamp(S.skl&&S.skl[k]||1,1,SK_MAX),rd:0}}
   if(!PV){const E={};let n=0;SKK.forEach((k,i)=>{if(S.stage>=SKILLS[k].at-1){E[k]={lv:eskLv(k,S.stage),rd:30+i*6};n++}});if(n)B.esk=E}   // 적 지휘관: 한 스테이지 먼저
   const mk=(sq,side,label)=>{
@@ -1707,14 +1854,23 @@ function startBattle(){armyOk();
     for(const u of fm.units){const d=TD[side][u.type];
       const unit={id:B.uid++,side,type:u.type,d,x:sq.x+u.dx,y:sq.y+u.dy,r:d.size*0.47,hp:d.hp,sq:bs,offx:u.dx-fm.w/2,offy:u.dy-fm.h/2,
         cd:Math.random()*d.cd,rt:Math.random()*0.3,target:null,gt:null,moved:0,flash:0,face:side?-1:1,alive:true,wpT:0,wpG:-1,direct:true,
-        ox:0,oy:0,lodFar:false,lodAcc:0,nod:0,fi:0,fb:1e9,fs:0,tb:TBIT[u.type],slowT:0,wk:0};   // 나중에 쓰는 값도 미리 (병사 객체 모양을 같게 → 계산이 빠름)
-      unit.ox=unit.x;unit.oy=unit.y;unit.wk=d.climb||unit.r<=0.5?0:Math.max(1,Math.ceil(unit.r-0.5));   // 몸이 클수록 넓은 길로
+        ox:0,oy:0,lodFar:false,lodAcc:0,nod:0,fi:0,fb:1e9,fs:0,tb:TBIT[u.type],slowT:0,wk:0,tz:0,gar:false,gc:-1};   // 나중에 쓰는 값도 미리 (병사 객체 모양을 같게 → 계산이 빠름)
+      unit.ox=unit.x;unit.oy=unit.y;unit.tz=F.T[idxOf(unit.x,unit.y)];unit.wk=d.climb||unit.r<=0.5?0:Math.max(1,Math.ceil(unit.r-0.5));   // 몸이 클수록 넓은 길로
       bs.units.push(unit);B.units.push(unit);B.side[side].push(unit)}
     // 방어·반격 자리: 마지막 깃발, 깃발이 없으면 처음 서 있던 곳
     if(bs.nf)bs.rally=bs.flags[bs.nf-1];else if(bs.units.length){let x=0,y=0;for(const u of bs.units){x+=u.x;y+=u.y}bs.rally={x:x/bs.units.length,y:y/bs.units.length}}
     B.squads.push(bs);
   };
   act2.forEach(o=>mk(o.s,0,o.i+1));F.enemySquads.forEach((s,i)=>mk(s,1,i+1));
+  // 성 수비대 (분대 하나씩, 제자리)
+  for(const k of F.castles){if(!k.alive||!k.gar||!k.gar.length)continue;const side=k.side;
+    const bs={side,label:'성',flags:[],nf:0,fmin:0,after:'defend',pm:0,pk:'',rg:null,rgT:0,units:[],march:1,src:null,packR:0,inR:0,rally:{x:(k.x0+k.x1)/2,y:(k.y0+k.y1)/2},dmg:0,kills:0,sn:0,sms:Infinity,scx:0,scy:0,sa:0,gar:true};
+    for(const g of k.gar){const d=TD[side][g.t];
+      const unit={id:B.uid++,side,type:g.t,d,x:g.x,y:g.y,r:d.size*0.47,hp:d.hp,sq:bs,offx:0,offy:0,
+        cd:Math.random()*d.cd,rt:Math.random()*0.3,target:null,gt:null,moved:0,flash:0,face:side?-1:1,alive:true,wpT:0,wpG:-1,direct:true,
+        ox:g.x,oy:g.y,lodFar:false,lodAcc:0,nod:0,fi:0,fb:1e9,fs:0,tb:TBIT[g.t],slowT:0,wk:0,tz:T_CASTLE,gar:true,gc:k.id};
+      bs.units.push(unit);B.units.push(unit);B.side[side].push(unit)}
+    B.squads.push(bs)}
   {let mr=0;for(const u of B.units)if(u.r>mr)mr=u.r;B.rmx=Math.max(1.9,mr+1.05)}   // 주변 찾기 여유 = 가장 큰 몸 + 1
   S.step=4;renderPanel();trumpet();
   if(ev)toast(`${ev.icon} ${ev.name}: ${ev.desc}`);
@@ -1829,7 +1985,7 @@ function flowField(gi,climb){
 }
 function moveTo(u,gx,gy,spd,dt){
   gx=clamp(gx,0.5,F.cols-0.5);gy=clamp(gy,0.5,F.rows-0.5);
-  const ci=idxOf(u.x,u.y),v=spd*SPEED*(F.T[ci]===T_MUD?0.5:1)*(B.buf[u.side].hT>B.time?B.buf[u.side].hs:1)*(u.slowT>B.time?0.4:1)*dt,gci=u.lodFar?idxOf(Math.min(F.cols-0.5,(gx>>2)*4+2),Math.min(F.rows-0.5,(gy>>2)*4+2)):idxOf(gx,gy),climb=!!u.d.climb;
+  const ci=idxOf(u.x,u.y),v=spd*SPEED*SPD[F.T[ci]]*(B.buf[u.side].hT>B.time?B.buf[u.side].hs:1)*(u.slowT>B.time?0.4:1)*dt,gci=u.lodFar?idxOf(Math.min(F.cols-0.5,(gx>>2)*4+2),Math.min(F.rows-0.5,(gy>>2)*4+2)):idxOf(gx,gy),climb=!!u.d.climb;
   let wx=gx,wy=gy;u.wpT-=dt;
   if(u.wpT<=0||u.wpG!==gci){u.wpT=(0.25+Math.random()*0.1)*(u.lodFar?3:1);u.wpG=gci;u.direct=lineClear(u,gx,gy)}
   if(!u.direct||u.nod>B.time){let wk=u.wk,f=wk?flowFieldW(gci,wk):flowField(gci,climb),cd=f[ci];
@@ -1848,13 +2004,13 @@ function moveTo(u,gx,gy,spd,dt){
 }
 function canHit(u,e){
   if(u.d.ranged&&inT(e,T_FOREST))return false;
-  if((u.d.ranged||u.d.aoe)&&!los(u.x,u.y,e.x,e.y))return false;
+  if((u.d.ranged||u.d.aoe)&&!los(u.x,u.y,e.x,e.y,e.gar?e.gc:-1))return false;   // 성 위 수비대를 노릴 땐 그 성 칸은 가리지 않음
   return true;
 }
 // 탐지 거리 안의 상대편 성/왕관. kind: 'crown' 왕관만, 'castle' 성만, 없으면 둘 다
 function castleTarget(u,kind){
   let best=null,bd=1e9;
-  for(const k of F.castles){if(!k.alive||k.side===u.side)continue;if(kind&&(kind==='crown')!==!!k.crown)continue;const px=clamp(u.x,k.x0,k.x1),py=clamp(u.y,k.y0,k.y1),d=Math.hypot(u.x-px,u.y-py);
+  for(const k of F.castles){if(!k.alive||k.side===u.side)continue;if(kind&&(kind==='crown')!==!!k.crown)continue;const d=rectDist(k,u.x,u.y),px=NEARK.x,py=NEARK.y;
     if(d>u.d.detect||d>=bd)continue;if(u.d.ranged&&!los(u.x,u.y,px,py,k.id))continue;bd=d;best={castle:k}}
   return best;
 }
@@ -1902,6 +2058,7 @@ function pickTarget(u,exclude,only){
   for(let ci=0;ci<cells.length;ci++){const cell=cells[ci];for(let ii=0;ii<cell.length;ii++){const e=cell[ii];if(!e.alive||e===exclude)continue;
     const isP=pm?(e.tb&pm)!==0:(ninja&&(e.d.base==='archer'||e.d.base==='cat'));if(only&&!isP)continue;
     const dist=Math.hypot(e.x-u.x,e.y-u.y);if(dist>d.detect+e.r)continue;
+    if(e.tz===T_REED&&dist>4+e.r)continue;   // 🌾 갈대밭에 숨은 적은 가까이 가야 보임
     let dd=dist;if(d.minRange&&dist<d.minRange)dd+=50;
     if(!(dd<bd||(isP&&dd<bpd)))continue;
     if(!canHit(u,e))continue;
@@ -1970,7 +2127,7 @@ function ninjaHop(u,cur){
   const back=c.filter(e=>e.d.base==='archer'||e.d.base==='cat'),pool=back.length?back:c;return pool[Math.floor(Math.random()*pool.length)];
 }
 function hurt(e,dmg,ranged,src){
-  if(!e.alive)return;if(ranged&&e.d.rangedRes)dmg*=e.d.rangedRes;
+  if(!e.alive)return;if(ranged&&e.d.rangedRes)dmg*=e.d.rangedRes;if(e.tz===T_SHOAL)dmg*=1.25;   // 🌊 물속은 피해 25%↑
   {const b=B.buf[e.side];if(b.sT>B.time)dmg*=b.sf}   // 🛡 방패벽
   if(src){src.sq.dmg=(src.sq.dmg||0)+Math.min(dmg,e.hp);if(e.hp<=dmg)src.sq.kills=(src.sq.kills||0)+1}
   e.hp-=dmg;e.flash=0.12;
@@ -1988,6 +2145,26 @@ function spillHurt(t,dmg,ranged,src,cx,cy,R,cap){
   list.sort((a,b)=>a[0]-b[0]);
   for(let i=0;i<list.length&&i<cap&&left>0;i++){const e=list[i][1];if(ranged&&inT(e,T_FOREST))continue;const dd=Math.min(left,need(e));hurt(e,dd,ranged,src);left-=dd}
 }
+// 칸 효과 (0.5초마다): 서 있는 칸 기억(u.tz) · 🌵 가시 · 💧 샘 · 🌋 용암 옆 열기. 초당 비율은 화면 시계 기준
+function envPass(iv){const k=iv/TIME_SCALE,T=F.T,heat=F.heat;
+  for(const u of B.units){if(!u.alive)continue;const i=idxOf(u.x,u.y),t=T[i];u.tz=t;
+    if(t===T_THORN)envHurt(u,u.d.hp*0.02*k*(u.d.base==='tank'||u.d.base==='hex'?0.5:1));
+    else if(t===T_SPRING){if(u.hp<u.d.hp)u.hp=Math.min(u.d.hp,u.hp+u.d.hp*0.03*k)}
+    if(heat&&heat[i])envHurt(u,u.d.hp*0.03*k)}}
+function envHurt(u,dmg){u.hp-=dmg;if(u.hp<=0){u.alive=false;B.fx.push({k:'death',x:u.x,y:u.y,t:0,T:0.5,type:u.type,side:u.side})}}
+// 성 수비대: 제자리에서 사거리 안의 적만 쏨 (자기 성 칸은 시야를 가리지 않음). 성이 무너지면 함께 쓰러짐
+function garThink(u,dt){
+  u.cd-=dt;u.rt-=dt;if(u.flash>0)u.flash-=dt;
+  const k=F.castles[u.gc];if(!k||!k.alive){envHurt(u,u.hp+1);return}
+  let t=u.target;
+  if(!t||!t.alive||u.rt<=0||Math.hypot(t.x-u.x,t.y-u.y)>u.d.range+t.r){u.rt=0.4;t=u.target=garPick(u)}
+  if(!t)return;if(Math.abs(t.x-u.x)>0.01)u.face=Math.sign(t.x-u.x);
+  if(u.cd<=0){attack(u,t,t.x,t.y);u.cd=u.slowT>B.time?u.d.cd*2:u.d.cd}
+}
+function garPick(u){const R=u.d.range,mr=u.d.minRange||0;let b=null,bd=1e9;
+  for(const e of gridNear(1-u.side,u.x,u.y,R+B.rmx)){if(!e.alive)continue;const dd=Math.hypot(e.x-u.x,e.y-u.y);
+    if(dd>R+e.r||dd<mr||dd>=bd)continue;if(e.tz===T_REED&&dd>4+e.r)continue;if(inT(e,T_FOREST)||!los(u.x,u.y,e.x,e.y,u.gc))continue;bd=dd;b=e}
+  return b}
 function hurtCastle(k,dmg,src){
   if(!k.alive)return;if(src)src.sq.dmg=(src.sq.dmg||0)+Math.min(dmg,k.hp);k.hp-=dmg;k.flash=0.12;
   if(k.hp<=0){k.hp=0;k.alive=false;for(const i of k.cells){F.T[i]=T_RUBBLE;F.cid[i]=-1}F.flow.clear();F.wideM=null;F.sat=null;F.dirty=true;
@@ -1997,9 +2174,13 @@ function hurtCastle(k,dmg,src){
     else{B.fx.push({k:'ring',x:cx,y:cy,r0:1,r1:8,t:0,T:0.8,col:'#ffb347'});toast('🏰 적의 성이 함락되었습니다!')}}
 }
 function goCrown(u,k,dt){moveTo(u,k.side?k.x0-0.7:k.x1+0.7,clamp(u.y,k.y0+0.5,k.y1-0.5),u.d.speed,dt)}   // 상대 왕관 앞으로
-function rectDist(k,x,y){return Math.hypot(x-clamp(x,k.x0,k.x1),y-clamp(y,k.y0,k.y1))}
+// 성(직사각형 여러 개로 된 모양)까지의 거리와 가장 가까운 점·직사각형 (NEARK)
+const NEARK={x:0,y:0,r:null};
+function rectDist(k,x,y){let bd=1e18;const rs=k.rects;
+  for(let j=0;j<rs.length;j++){const q=rs[j],px=x<q.x0?q.x0:x>q.x1?q.x1:x,py=y<q.y0?q.y0:y>q.y1?q.y1:y,d=(x-px)*(x-px)+(y-py)*(y-py);if(d<bd){bd=d;NEARK.x=px;NEARK.y=py;NEARK.r=q}}
+  return Math.sqrt(bd)}
 function attack(u,t,tx,ty){
-  const d=u.d,atk=d.atk*(B.buf[u.side].hT>B.time?B.buf[u.side].ha:1);   // 📯 돌격 나팔
+  const d=u.d,atk=d.atk*(B.buf[u.side].hT>B.time?B.buf[u.side].ha:1)*(u.tz===T_CRYSTAL?1.3:1);   // 📯 돌격 나팔 · 💎 수정
   if(d.base==='archer'){B.proj.push({k:'arrow',side:u.side,src:u,x:u.x,y:u.y,t,tx,ty,dmg:atk,ang:Math.atan2(ty-u.y,tx-u.x),sp:d.tier?10**d.tier:0});return}
   if(d.base==='cat'){const dist=Math.hypot(tx-u.x,ty-u.y);B.proj.push({k:'stone',side:u.side,src:u,sx:u.x,sy:u.y,tx,ty,x:u.x,y:u.y,h:0,t:0,T:0.4+dist/12,dmg:d.tier?atk*AOEF.cat:atk,spl:d.splash,top:Math.max(1.5,dist*0.22)});return}
   if(d.aoe){const ad=d.tier?atk*AOEF.hex:atk;
@@ -2014,11 +2195,12 @@ function attack(u,t,tx,ty){
 }
 function engage(u,dt){
   const d=u.d,t=u.target;let tx,ty,dist,reach;
-  if(t.castle){const k=t.castle;tx=clamp(u.x,k.x0,k.x1);ty=clamp(u.y,k.y0,k.y1);dist=Math.hypot(u.x-tx,u.y-ty);
-    reach=d.ranged?d.range:d.aoe?d.aoe:u.r+0.6;
+  const hill=d.ranged&&u.tz===T_HILL?1.3:1;   // ⛰ 언덕 위 원거리: 사거리 30%↑
+  if(t.castle){const k=t.castle;dist=rectDist(k,u.x,u.y);tx=NEARK.x;ty=NEARK.y;const q=NEARK.r;
+    reach=d.ranged?d.range*hill:d.aoe?d.aoe:u.r+0.6;
     if(!d.ranged&&dist>reach){ // 성 쪽으로 이동: 성 바로 바깥 지점
-      const ox=tx+(u.x>k.x1?0.6:u.x<k.x0?-0.6:0),oy=ty+(u.y>k.y1?0.6:u.y<k.y0?-0.6:0);moveTo(u,ox,oy,d.speed,dt);return}}
-  else{tx=t.x;ty=t.y;dist=Math.hypot(u.x-tx,u.y-ty);reach=(d.aoe?d.aoe:d.range)+t.r}
+      const ox=tx+(u.x>q.x1?0.6:u.x<q.x0?-0.6:0),oy=ty+(u.y>q.y1?0.6:u.y<q.y0?-0.6:0);moveTo(u,ox,oy,d.speed,dt);return}}
+  else{tx=t.x;ty=t.y;dist=Math.hypot(u.x-tx,u.y-ty);reach=(d.aoe?d.aoe:d.range*hill)+t.r}
   if(Math.abs(tx-u.x)>0.01)u.face=Math.sign(tx-u.x);
   if(d.minRange&&!t.castle&&dist<d.minRange){moveTo(u,u.x-(tx-u.x)*2,u.y-(ty-u.y)*2,d.speed,dt);return}
   if(dist<=reach){if(u.cd<=0){attack(u,t,tx,ty);u.cd=u.slowT>B.time?d.cd*2:d.cd}}   // ❄ 얼면 공격도 느림
@@ -2030,6 +2212,7 @@ function rushCastle(u,kind){
   const ek=F.crowns[1-u.side];return ek.alive?ek:null;
 }
 function think(u,dt){
+  if(u.gar){garThink(u,dt);return}
   u.cd-=dt;u.rt-=dt;if(u.flash>0)u.flash-=dt;
   const sq=u.sq,foe=B.alive[1-u.side]>0;
   // 🚩 깃발이 최우선: 남은 깃발이 있으면 적을 무시하고 꽂은 순서대로 따라감. 도착한 병사부터 바로 다음 깃발로 (분대를 기다리지 않음)
@@ -2113,7 +2296,7 @@ function separate(){
         const ov=rr-d,mo=ro*ro,wu=mo/(mu+mo),wo=mu/(mu+mo),nx=ddx/d,ny=ddy/d;
         PX[si]-=nx*ov*wu;PY[si]-=ny*ov*wu;PX[p]+=nx*ov*wo;PY[p]+=ny*ov*wo}}}}
   // 위치를 되돌려 쓰면서 지형 밀어내기도 같이 (병사 하나의 위치·지형만 보므로 따로 돌던 때와 결과가 같음)
-  for(let i=0;i<n;i++)if(K[i]>=0){const u=us[i],si=slot[i];u.x=PX[si];u.y=PY[si];terrainPush(u);terrainFix(u)}
+  for(let i=0;i<n;i++)if(K[i]>=0){const u=us[i];if(u.gar)continue;const si=slot[i];u.x=PX[si];u.y=PY[si];terrainPush(u);terrainFix(u)}   // 성 수비대는 제자리
 }
 // ---- 벽 끼임 · 호수 통과 막기 ----
 // 스텝을 시작할 때의 위치(u.ox,u.oy)는 항상 막히지 않은 칸. 이번 스텝에 움직인 뒤(이동·겹침 풀기·지형 밀어내기)
@@ -2188,6 +2371,7 @@ function lodMask(){   // 편마다: 적이 있는 격자 칸에서 LOD_R칸 안�
 function stepSim(dt){
   B.time+=dt;
   buildGrid();updSquads(dt);   // buildGrid가 이번 스텝 시작 때의 양쪽 생존 수(B.alive)도 셈
+  if(F.env&&B.time>=B.envT){B.envT=B.time+0.5;envPass(0.5)}
   const lod=lodActive(),st=B.lstep=(B.lstep||0)+1;
   if(lod){lodMask();const W=B.gW,H=B.gH,M=LODM.s;
     for(const u of B.units){if(!u.alive)continue;u.ox=u.x;u.oy=u.y;
@@ -2647,7 +2831,17 @@ function updateTop(){
 function enemyNow(){const c=zero();if(F.enemySquads&&F.enemySquads.length){for(const q of F.enemySquads)for(const t of ALLT)c[t]+=q.comp[t]||0;return c}return F.ecomp}   // 합체된 실제 적 구성
 function compChips(c,color){return `<div class="chips">${ALLT.filter(t=>c[t]>0).map(t=>`<span class="chip">${iconSVG(t,color,20)}${c[t]}</span>`).join('')||'<span class="muted">없음</span>'}</div>`}
 function campIcon(px){return `<svg width="${px}" height="${px}"><rect x="${px*0.12}" y="${px*0.12}" width="${px*0.76}" height="${px*0.76}" fill="#b5d6ff" stroke="#7fb0ee" stroke-width="1.5"/></svg>`}
-function terrainList(){const s=new Set();for(const t of F.T)if(TNAME[t]&&t!==T_CASTLE)s.add(TNAME[t]);const nc=F.castles.filter(k=>!k.crown).length;if(nc)s.add('성 ×'+nc);return [...s].join(', ')||'허허벌판'}
+function terrainList(){const s=new Set(),seen=new Uint8Array(16);for(const t of F.T)seen[t]=1;
+  for(let t=1;t<16;t++)if(seen[t]&&TNAME[t]&&t!==T_CASTLE)s.add(t===T_LAKE&&F.lava&&!F.T.some((v,i)=>v===T_LAKE&&!F.lava[i])?'용암':TNAME[t]);
+  if(F.lava&&seen[T_LAKE])s.add('용암');const nc=F.castles.filter(k=>!k.crown).length;if(nc)s.add('성 ×'+nc);return [...s].join(', ')||'허허벌판'}
+const TSHORT={1:'통과 불가 · 원거리는 넘어감',2:'통과·공격 불가 (닌자는 넘음)',3:'수비대가 쏨 · 부수면 무너짐',4:'원거리 공격 불가 · 안에선 조준 안 됨',5:'이동 절반',
+  7:'원거리 사거리 +30% · 이동 −20%',8:'이동 절반 · 받는 피해 +25%',9:'이동 +60%',10:'초당 체력 −2%',11:'초당 체력 +3%',12:'4칸 안에서만 보임',13:'이동 +50%',14:'공격력 +30%'};
+function terrLegend(){if(!F)return'';const seen=new Uint8Array(16);for(const t of F.T)seen[t]=1;seen[T_CASTLE]=F.castles.some(k=>!k.crown&&k.alive)?1:0;   // 왕관 칸은 성으로 치지 않음
+  const B0=BIOMES[F.bio||'grass'],out=[];let lavaOnly=!!F.lava;
+  for(let t=1;t<16;t++){if(!seen[t]||!TSHORT[t])continue;
+    if(t===T_LAKE&&F.lava){out.push(`<span><i style="background:#d9542c"></i>용암: 통과 불가 · 옆 칸 초당 −3%</span>`);if(!F.T.some((v,i)=>v===T_LAKE&&!F.lava[i]))continue}
+    out.push(`<span><i style="background:${tcolOf(t,-1)}"></i>${TNAME[t]}: ${TSHORT[t]}</span>`)}
+  return `<div class="legend tl">${F.pvp?'':`<b>${B0.icon} ${B0.name}</b> `}${out.join('')}</div>`}
 function panelShop(){
   const base=stageBase(S.stage);
   let h=`${!PV&&isBoss(S.stage)?'<div class="box" style="border:1px solid #ff6b5b;background:#3a1f24">👹 <b>보스 스테이지!</b> 적이 15% 더 강하지만 보상이 2배예요.</div>':''}<h2>① 병사 모집</h2>${!PV&&S.money>=30?'<div class="box" style="font-size:12.5px;color:#ffd27a">💡 남은 돈도 적군 규모에 그대로 반영돼요 (다 쓴 것으로 계산). 출전 전에 다 쓰는 게 유리해요.</div>':''}<p class="muted">보유한 돈으로 병사를 구매하세요. 판매하면 전액 환불됩니다. 한 번 뽑은 병사는 전투에서 쓰러져도 다음 전투에 다시 출전합니다.</p>`;
@@ -2670,9 +2864,7 @@ function panelShop(){
   if(PV)return h+pvpShopInfo();
   h+=skillShop()+evtBox()+`<div class="box"><b>적군 정보 · 스테이지 ${S.stage}</b> <span class="muted">(${sumw(F.ecomp)}명 · 우리 ${sumw(S.army)}명)</span>${compChips(enemyNow(),RED)}<div class="muted" style="margin:4px 0 0">이 스테이지 적군은 스테이지를 시작할 때 가진 병력·돈에 맞춰 너무 쉽거나 어렵지 않게 짜였고, 다시 도전해도 바뀌지 않아요.</div>
     <div class="muted" style="margin:6px 0 0">지형: ${terrainList()}<br>보상: ★ ${base}원 · ★★ ${Math.round(base*1.5)}원 · ★★★ ${base*2}원<br>패배해도: ${Math.round(base*0.3)}원 + 쓰러뜨린 적 가치의 10% + 연패 보너스 (최대 ${Math.round(base*0.8)}원)</div></div>
-    <div class="legend"><i style="background:${TCOL[1]}"></i>호수: 통과 불가, 원거리 공격은 넘어감 &nbsp;<i style="background:${TCOL[2]}"></i>벽: 통과·공격 불가 (닌자는 넘음)<br>
-    <i style="background:${TCOL[3]}"></i>성: 통과·관통 공격 불가, 공격해 함락 가능 &nbsp;<i style="background:${TCOL[4]}"></i>숲: 궁수·투척기 공격 불가/숲 안 유닛도 조준 불가<br>
-    <i style="background:${TCOL[5]}"></i>진흙탕: 이동속도 절반</div>
+    ${terrLegend()}
     <div class="box">👑 <b>왕관 규칙</b> — 전쟁터 양 끝 가운데에 5×5 왕관이 있어요 (공격은 안 함). 체력은 랭크마다 달라요 — 지금 ${rankOf(rankSt()).icon} ${rankOf(rankSt()).name}: <b>${F.crowns[0].maxHp}</b>.
     <b>상대 왕관을 부수면 승리</b>, 우리 왕관이 부서지면 군대가 남아 있어도 패배합니다. 적을 모두 쓰러뜨리면 남은 병사들이 알아서 적 왕관으로 향해요.
     <span class="muted">제한 시간 ${Math.round(TIME_LIMIT/60)}분이 끝나면 왕관 체력이 더 많이 남은 쪽이 이깁니다.</span></div>
@@ -2822,7 +3014,17 @@ function battleStats(){
   for(const k of F.castles)if(!k.crown)h+=`<div class="box">🏰 적 성: ${k.alive?Math.ceil(k.hp)+' / '+k.maxHp:'<span class="ok">함락</span>'}</div>`;
   return h;
 }
-function renderPanel(){armyOk();
+function terrIntro(){
+  if(PV||!F||F.pvp||S.step!==1||B)return;S.tseen=S.tseen||[];
+  const o=TERR_NEW.find(o=>F.kinds&&F.kinds.includes(o.k)&&!S.tseen.includes(o.k));if(!o||!$('#dlg').classList.contains('hidden'))return;
+  S.tseen.push(o.k);save();
+  const col=o.k==='lava'?'#d9542c':tcolOf(o.t,-1);sfx('unlock');
+  dialog(`<div style="font-size:13px;color:#ffc23d;font-weight:700;letter-spacing:1px">새 지형</div><div class="tintro"><div class="sw" style="background:${col}">${o.icon}</div>
+    <div><div style="font-size:22px;font-weight:800">${o.name}</div><div style="margin-top:4px">${o.desc}</div>
+    <div class="gd"><span class="muted">유리한 병종</span>${o.good.map(t=>`${iconSVG(t,BLUE,24)}<b>${TYPES[t].name}</b>`).join(' ')}</div></div></div>
+    <div class="row" style="justify-content:center"><button class="primary" data-r="ok">알겠어요</button></div>`,()=>{});
+}
+function renderPanel(){armyOk();setTimeout(terrIntro,0);
   updateTop();const p=$('#panel');
   p.innerHTML=(PV&&S.step<4?pvpBar():'')+(S.step===1?panelShop():S.step===2?panelSquads():S.step===3?panelPlan():panelBattle());
   setCursor();skbarRender();
@@ -3434,6 +3636,14 @@ const GUIDE=[
     <li><b>③ 작전</b> — 분대마다 깃발을 꽂고 우선 공격 대상(👑 적 왕관도 가능)을 정해요.</li><li><b>④ 전투</b> — ⚔ 공격 개시! 2·3배속으로 볼 수 있어요. 병사가 3,000명 넘는 큰 전투는 '🧮 큰 전투 간소화'가 켜져 있으면 더 빨리 진행돼요.</li></ul>
     <div class="box">⚡ 귀찮으면 <b>① 모집</b> 화면의 <b>"편성·진·배치·작전까지 자동으로"</b> 버튼 하나로 준비 끝!</div>`],
   ['🪖 병종',`<div class="gu">${ORDER.map(t=>`<div>${iconSVG(t,BLUE,26)}<b>${TYPES[t].name}</b> <span class="cost">${TYPES[t].cost}원</span><small>${TYPES[t].desc}</small></div>`).join('')}</div>`],
+  ['⏫ 합체',`<ul class="gl"><li>① 모집의 <b>⏫ 합체</b>에서 같은 병종 <b>10명 → 파워</b> (스테이지 ${TIER[1].at}), <b>파워 10 → 슈퍼</b> (${TIER[2].at}, 흰 왕관), <b>슈퍼 10 → 울트라</b> (${TIER[3].at}, 금 왕관).</li>
+    <li>한 단계마다 체력·공격 ×11, 사거리 2배. 몸은 10명이 서 있던 넓이만큼 커져서 넓은 길로만 다녀요.</li>
+    <li>작은 적 하나를 쓰러뜨리고 남은 피해는 옆 적에게 이어져요. 언제든 − 버튼으로 다시 풀 수 있어요.</li>
+    <li>병사 수가 줄어 큰 전투가 훨씬 가벼워져요. 높은 스테이지의 적도 합체 병사를 써요.</li></ul>`],
+  ['🗺 지형 · 바이옴',`<ul class="gl"><li><b>바이옴</b> — 스테이지 20까지는 🌿 초원, 그 뒤로는 ${BIO_KEYS.map(k=>BIOMES[k].icon+' '+BIOMES[k].name).join(' · ')}이 불규칙하게 바뀌어요. 바이옴마다 땅 색과 나오는 지형이 달라요.</li>
+    <li><b>기본 지형</b> — 호수: 통과 불가(원거리는 넘어감) · 벽: 통과·공격 불가(닌자는 넘음) · 숲: 원거리 공격 불가, 안에선 조준 안 됨 · 진흙탕: 이동 절반</li>
+    <li><b>성</b> — 여러 모양. 궁수·투척기 <b>수비대</b>가 지키고, 부수면 무너져 지나갈 수 있어요.</li>
+    <li><b>새 지형</b> (스테이지 10부터 10마다 하나씩, 처음 나올 때 소개):<br>${TERR_NEW.map(o=>`${o.icon} <b>${o.name}</b> <span class="muted">${o.at}</span> — ${o.desc}`).join('<br>')}</li></ul>`],
   ['🏆 랭크 · 보상',`<ul class="gl"><li>도달한 <b>스테이지</b>로 랭크가 정해져요 (스테이지 ${MAX_STAGE}까지): 아이언 → 브론즈 → 실버 → 골드 → 플래티넘 → 사파이어 → 에메랄드 → 루비 → 다이아 → 마스터 → 그랜드마스터 → 레전드 → 챌린저</li>
     <li>랭크가 오르면 <b>📦 부대 저장 슬롯</b>이 늘고, <b>👑 왕관 체력</b>도 커져요.</li><li>📅 매일 출석 보상, 🏅 업적 보상, 👹 10스테이지마다 보스(보상 2배)!</li>
     <li>🤺 <b>PvP</b>: 공정전(같은 예산) · 랭크전(내 부대로, 비슷한 랭크와)</li></ul>

@@ -21,6 +21,6 @@ console.log('    적 개체',ec,'· 병사 몫',ew,'· 원래',g.sumc(g.F.ecomp)
 // 전투: 합체 병사가 벽·호수에 들어가지 않는지
 g.autoDeploy(S.squads,0,false);S.step=3;g.startBattle();const B=g.B,F=g.F;let bad=0,steps=0;
 const blocked=(u)=>{const cl=!!u.d.climb,x=Math.floor(u.x),y=Math.floor(u.y);const t=F.T[x+y*F.cols];return t===1||t===3||(t===2&&!cl)};
-const t0=Date.now();while(!B.over&&B.time<400){g.stepSim(1/30);steps++;if(steps%5===0)for(const u of B.units)if(u.alive&&u.d.tier&&blocked(u))bad++}
+const t0=Date.now();while(!B.over&&B.time<400){g.stepSim(1/30);steps++;if(steps%5===0)for(const u of B.units)if(u.alive&&u.d.tier&&!u.gar&&blocked(u))bad++}
 const big=B.units.filter(u=>u.d.tier);console.log('    전투 끝',JSON.stringify(B.res),'큰 병사',big.length,'살아남음',big.filter(u=>u.alive).length,'시간',Math.round(B.time/2)+'초');
 ok(B.over,'전투가 끝남 · '+(Date.now()-t0)+'ms · 스텝 '+steps);ok(bad===0,'큰 병사가 막힌 칸(호수·성·벽)에 들어간 횟수 '+bad);

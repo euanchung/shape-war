@@ -22,3 +22,4 @@ node dev/harness.js index.html dev/tnew.js
 - `tshop.js` — 모집 화면: +1/+5/+25/최대, −1/−5/−25/전부, 병사 수를 숫자로 바로 정하기
 - `tmerge.js` — 합체: 합치기·풀기·모두 합체가 병력(병사 몫)·가치를 그대로 지키는지, 분대 배정, 적 합체로 개체 수가 줄어드는지, 전투에서 큰 병사가 막힌 칸에 들어가지 않는지 (`SAVE=저장파일 ST=84 node dev/harness.js index.html dev/tmerge.js`)
 - `tduel.js` — 합체 균형 맞추기: 같은 병종끼리 보통 병사 vs 합체 병사 대결 (`DUEL="tank*200:tank1*20" SAVE=저장파일 ST=12 node dev/harness.js index.html dev/tduel.js`)
+- `tterrain.js` — 지형: 스테이지 1~300 전쟁터를 모두 만들어 바이옴 일정, 새 지형이 열리는 스테이지에 꼭 나오는지, 지형끼리 겹치지 않는지, 양쪽이 이어지는지, 성 모양·수비대 (`A=1 Z=300 node dev/harness.js index.html dev/tterrain.js`)

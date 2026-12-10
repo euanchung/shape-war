@@ -10,6 +10,6 @@ const crossed=(x0,y0,x1,y1,cl)=>{const n=Math.ceil(Math.hypot(x1-x0,y1-y0)/0.05)
 let inside=0,cross=0,worst=0,k=0;const px=new Float64Array(B.units.length),py=new Float64Array(B.units.length);
 B.units.forEach((u,i)=>{px[i]=u.x;py[i]=u.y});
 while(!B.over&&k<K){g.stepSim(1/30);k++;let here=0;
-  B.units.forEach((u,i)=>{if(u.alive){const cl=!!u.d.climb;if(blk(u.x,u.y,cl)){inside++;here++}else if(crossed(px[i],py[i],u.x,u.y,cl))cross++}px[i]=u.x;py[i]=u.y});
+  B.units.forEach((u,i)=>{if(u.alive&&!u.gar){const cl=!!u.d.climb;if(blk(u.x,u.y,cl)){inside++;here++}else if(crossed(px[i],py[i],u.x,u.y,cl))cross++}px[i]=u.x;py[i]=u.y});
   if(here>worst)worst=here}
 console.log(`stage ${st} units ${B.units.length} steps ${k} · 막힌 칸 안 (병사×스텝) ${inside} · 한 스텝 최대 ${worst} · 막힌 칸 통과 ${cross} ${inside+cross?'⚠':'OK'}`);
