@@ -1481,7 +1481,9 @@ function startBattle(){
       packR:0,inR:0,rally:null,dmg:0,kills:0,sn:0,sms:Infinity,scx:0,scy:0,sa:0};   // 나중에 채우는 값도 미리 만들어 둠 (분대 객체 모양을 같게 → 빠름)
     for(const u of fm.units){const d=TD[side][u.type];
       const unit={id:B.uid++,side,type:u.type,d,x:sq.x+u.dx,y:sq.y+u.dy,r:d.size*0.47,hp:d.hp,sq:bs,offx:u.dx-fm.w/2,offy:u.dy-fm.h/2,
-        cd:Math.random()*d.cd,rt:Math.random()*0.3,target:null,gt:null,moved:0,flash:0,face:side?-1:1,alive:true,wpT:0,wpG:-1,direct:true};
+        cd:Math.random()*d.cd,rt:Math.random()*0.3,target:null,gt:null,moved:0,flash:0,face:side?-1:1,alive:true,wpT:0,wpG:-1,direct:true,
+        ox:0,oy:0,lodFar:false,lodAcc:0,nod:0};   // 나중에 쓰는 값도 미리 (병사 객체 모양을 같게 → 계산이 빠름)
+      unit.ox=unit.x;unit.oy=unit.y;
       bs.units.push(unit);B.units.push(unit);B.side[side].push(unit)}
     B.squads.push(bs);
   };
@@ -1599,7 +1601,7 @@ function moveTo(u,gx,gy,spd,dt){
   const ci=idxOf(u.x,u.y),v=spd*SPEED*(F.T[ci]===T_MUD?0.5:1)*(u.side===0&&B.hornT>B.time?1.4:1)*dt,gci=u.lodFar?idxOf(Math.min(F.cols-0.5,(gx>>2)*4+2),Math.min(F.rows-0.5,(gy>>2)*4+2)):idxOf(gx,gy),climb=!!u.d.climb;
   let wx=gx,wy=gy;u.wpT-=dt;
   if(u.wpT<=0||u.wpG!==gci){u.wpT=(0.25+Math.random()*0.1)*(u.lodFar?3:1);u.wpG=gci;u.direct=lineClear(u,gx,gy)}
-  if(!u.direct){const wide=isWide(u);let f=wide?flowFieldW(gci):flowField(gci,climb),cd=f[ci];
+  if(!u.direct||u.nod>B.time){const wide=isWide(u);let f=wide?flowFieldW(gci):flowField(gci,climb),cd=f[ci];
     if(wide&&cd<0){   // 넓은 길 밖(벽 옆)에 있으면: 2칸 안의 넓은 길 칸으로 먼저 빠져나옴, 없으면 일반 길
       const {cols,rows}=F,x=ci%cols,y=(ci-x)/cols;let bn=-1,bv=1e9;
       for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=cols||ny>=rows)continue;
@@ -1851,7 +1853,38 @@ function separate(){
         const ov=rr-d,mo=ro*ro,wu=mo/(mu+mo),wo=mu/(mu+mo),nx=ddx/d,ny=ddy/d;
         PX[si]-=nx*ov*wu;PY[si]-=ny*ov*wu;PX[p]+=nx*ov*wo;PY[p]+=ny*ov*wo}}}}
   // 위치를 되돌려 쓰면서 지형 밀어내기도 같이 (병사 하나의 위치·지형만 보므로 따로 돌던 때와 결과가 같음)
-  for(let i=0;i<n;i++)if(K[i]>=0){const u=us[i],si=slot[i];u.x=PX[si];u.y=PY[si];terrainPush(u)}
+  for(let i=0;i<n;i++)if(K[i]>=0){const u=us[i],si=slot[i];u.x=PX[si];u.y=PY[si];terrainPush(u);terrainFix(u)}
+}
+// ---- 벽 끼임 · 호수 통과 막기 ----
+// 스텝을 시작할 때의 위치(u.ox,u.oy)는 항상 막히지 않은 칸. 이번 스텝에 움직인 뒤(이동·겹침 풀기·지형 밀어내기)
+// 몸 가운데가 막힌 칸(벽·호수·성)에 들어갔거나, 오는 길에 막힌 칸을 지나쳤으면(얇은 벽·호수 뚫기) 한 축만 되돌려 미끄러지게,
+// 그래도 안 되면 제자리로. 병사가 아무리 몰려 밀어도 벽 안에 끼거나 호수를 건너지 않음
+function cellBlocked(cx,cy,cl){if(cx<0||cy<0||cx>=F.cols||cy>=F.rows)return true;const t=F.T[cx+cy*F.cols];return t===T_LAKE||t===T_CASTLE||(t===T_WALL&&!cl)}
+function pathBlocked(x0,y0,x1,y1,cl){   // (x0,y0)→(x1,y1) 선분이 지나는 칸을 차례로 (시작 칸 제외) — 대부분 같은 칸이라 바로 끝남
+  let cx=Math.floor(x0),cy=Math.floor(y0);const ex=Math.floor(x1),ey=Math.floor(y1);
+  if(cx===ex&&cy===ey)return false;
+  const dx=x1-x0,dy=y1-y0,sx=dx>0?1:-1,sy=dy>0?1:-1,tdx=dx?Math.abs(1/dx):Infinity,tdy=dy?Math.abs(1/dy):Infinity;
+  let tx=dx?(sx>0?cx+1-x0:x0-cx)*tdx:Infinity,ty=dy?(sy>0?cy+1-y0:y0-cy)*tdy:Infinity;
+  for(let k=0;k<256;k++){if(tx<ty){cx+=sx;tx+=tdx}else{cy+=sy;ty+=tdy}
+    if(cellBlocked(cx,cy,cl))return true;if(cx===ex&&cy===ey)return false}
+  return true;
+}
+function terrainFix(u){
+  const ox=u.ox,oy=u.oy,x=u.x,y=u.y,fx=Math.floor(x),fy=Math.floor(y);
+  if(fx===Math.floor(ox)&&fy===Math.floor(oy))return;   // 같은 칸 안에서만 움직임 (시작 칸은 항상 막히지 않은 칸) → 대부분 여기서 끝
+  const cl=!!u.d.climb;if(!cellBlocked(fx,fy,cl)&&!pathBlocked(ox,oy,x,y,cl))return;
+  u.nod=B.time+1;   // 막혀서 되돌려졌으면 1초 동안은 곧장 가지 않고 길찾기 표를 따라감 (모서리에 계속 부딪혀 끼지 않게)
+  if(cellBlocked(Math.floor(ox),Math.floor(oy),cl)){unstick(u,cl);return}   // 처음부터 막힌 칸이었으면 가장 가까운 빈 칸으로
+  if(!cellBlocked(fx,Math.floor(oy),cl)&&!pathBlocked(ox,oy,x,oy,cl)){u.y=oy;return}   // 가로로만 미끄러짐
+  if(!cellBlocked(Math.floor(ox),fy,cl)&&!pathBlocked(ox,oy,ox,y,cl)){u.x=ox;return}   // 세로로만
+  u.x=ox;u.y=oy;
+}
+function unstick(u,cl){
+  const x0=Math.floor(u.x),y0=Math.floor(u.y);
+  for(let r=1;r<12;r++){let bx=-1,by=-1,bd=1e9;
+    for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const cx=x0+dx,cy=y0+dy;
+      if(cellBlocked(cx,cy,cl))continue;const d=(cx+0.5-u.x)**2+(cy+0.5-u.y)**2;if(d<bd){bd=d;bx=cx;by=cy}}
+    if(bx>=0){u.x=bx+0.5;u.y=by+0.5;return}}
 }
 function terrainPush(u){
   const r=u.r,{cols,rows,T}=F,cl=!!u.d.climb;
@@ -1897,12 +1930,12 @@ function stepSim(dt){
   buildGrid();updSquads(dt);   // buildGrid가 이번 스텝 시작 때의 양쪽 생존 수(B.alive)도 셈
   const lod=lodActive(),st=B.lstep=(B.lstep||0)+1;
   if(lod){lodMask();const W=B.gW,H=B.gH,M=LODM.s;
-    for(const u of B.units){if(!u.alive)continue;
+    for(const u of B.units){if(!u.alive)continue;u.ox=u.x;u.oy=u.y;
       let gx=Math.floor(u.x/GB),gy=Math.floor(u.y/GB);gx=gx<0?0:gx>W-1?W-1:gx;gy=gy<0?0:gy>H-1?H-1:gy;
       const far=!u.target&&!M[u.side][gy*W+gx];if(!far&&u.lodFar&&u.rt>0.35)u.rt=0.35;u.lodFar=far;
       if(far){u.lodAcc=(u.lodAcc||0)+dt;if((st+u.id)%LOD_K===0){const a=u.lodAcc;u.lodAcc=0;think(u,a)}}   // 병사마다 차례를 나눠 고르게
       else if(u.lodAcc){const a=u.lodAcc+dt;u.lodAcc=0;think(u,a)}else think(u,dt)}}   // 적 근처로 오면 밀린 시간까지 한꺼번에
-  else for(const u of B.units)if(u.alive){if(u.lodFar)u.lodFar=false;if(u.lodAcc){const a=u.lodAcc+dt;u.lodAcc=0;think(u,a)}else think(u,dt)}
+  else for(const u of B.units)if(u.alive){u.ox=u.x;u.oy=u.y;if(u.lodFar)u.lodFar=false;if(u.lodAcc){const a=u.lodAcc+dt;u.lodAcc=0;think(u,a)}else think(u,dt)}
   separate();   // 겹침 풀기 + 지형 밀어내기 (간소화 중에도 모든 병사를 매 스텝 — 덜 하면 행군 병사가 뭉쳐 범위 공격에 더 많이 쓰러짐)
   for(const p of B.proj){
     if(p.k==='arrow'){
