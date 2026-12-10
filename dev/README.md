@@ -19,3 +19,4 @@ node dev/harness.js index.html dev/tnew.js
 - 큰 전투 간소화: `tbench2.js`에 `LOD=0`을 붙이면 간소화를 끄고 계산 (예전과 똑같은 결과 지문 비교용). 간소화는 살아 있는 병사 3,000명 이상일 때만 작동
 - `tphys.js` — 물리 검사: 병사 몸 가운데가 벽·호수·성 안에 있거나 지나쳤는지 매 스텝 셈 (`SAVE=저장파일 ST=84 node dev/harness.js index.html dev/tphys.js`), 0이어야 OK
 - `torders.js` — 깃발·명령: 꽂은 순서대로, 깃발 가는 동안 적 무시, 병사마다 따로 다음 깃발, 돌격은 우선 대상만, 반격→공격 전환, 작전 패널 버튼 (`SAVE=저장파일 ST=47 node dev/harness.js index.html dev/torders.js`)
+- `tshop.js` — 모집 화면: +1/+5/+25/최대, −1/−5/−25/전부, 병사 수를 숫자로 바로 정하기

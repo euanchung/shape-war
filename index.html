@@ -50,7 +50,10 @@ button.on{background:#3b7ddd;border-color:#3b7ddd}
 .ds{font-size:11.5px;color:#7f8ea2;margin-top:1px}
 .buy{display:flex;flex-direction:column;align-items:center;gap:3px}
 .buy .own{font-weight:800;font-size:16px}
-.buy .bt{display:grid;grid-template-columns:repeat(3,auto);gap:3px}
+.buy .bt{display:grid;grid-template-columns:repeat(4,auto);gap:3px}
+.buy .bt button.sell{background:#2a2226;border-color:#4a3438;color:#f0b8b0}
+.buy .own[data-act]{cursor:text;min-width:44px;text-align:center;border-radius:5px;padding:0 4px}.buy .own[data-act]:hover{background:#25303f;outline:1px dashed #5a6a80}
+.cntin{width:70px;font:800 15px sans-serif;text-align:center;padding:2px;border-radius:5px;border:1px solid #6fa0e8;background:#101722;color:#fff}
 .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
 .sq{padding:7px 9px;border-radius:8px;background:#212a35;margin-bottom:5px;cursor:pointer;border:1px solid transparent;font-size:13px}
 .sq:hover{background:#28323f}
@@ -2402,7 +2405,7 @@ const STEPN=['모집','편성·배치','작전','전투'];
 function updateTop(){
   updateRankBtn();
   $('#stageStat').innerHTML=PV?`⚔ <b>${PV.mode==='fair'?'공정전':'랭크전'}</b>`:`스테이지 <b>${S.stage}</b>`;$('#stageStat').title=PV?'상대: '+PV.opp.id:'';$('#moneyLbl').textContent=S.money;
-  $('#steps').innerHTML=STEPN.map((n,i)=>`<button class="pill ${S.step===i+1?'on':''} ${S.step!==4&&i+1!==S.step?'click':''}" data-step="${i+1}">${i+1}. ${n}</button>`).join('');
+  $('#steps').innerHTML=STEPN.map((n,i)=>`<button class="pill ${S.step===i+1?'on':''} ${S.step!==4&&i+1!==S.step?'click':''}" data-step="${i+1}" title="숫자키 ${i+1}">${i+1}. ${n}</button>`).join('');
 }
 function compChips(c,color){return `<div class="chips">${ORDER.filter(t=>c[t]>0).map(t=>`<span class="chip">${iconSVG(t,color,20)}${c[t]}</span>`).join('')||'<span class="muted">없음</span>'}</div>`}
 function campIcon(px){return `<svg width="${px}" height="${px}"><rect x="${px*0.12}" y="${px*0.12}" width="${px*0.76}" height="${px*0.76}" fill="#b5d6ff" stroke="#7fb0ee" stroke-width="1.5"/></svg>`}
@@ -2414,10 +2417,10 @@ function panelShop(){
     const rng=d.aoe?`범위 ${d.aoe}`:`사거리 ${d.range}`;
     if(!isUnlocked(t)){h+=`<div class="card locked"><div>${iconSVG(t,'#59636f',34)}</div><div class="info"><div class="nm">🔒 ${d.name}<span class="cost">${d.cost}원</span></div>
       <div class="ds">스테이지 <b>${unlockAt(t)}</b>에 도달하면 잠금 해제</div></div>
-      <div class="buy"><div class="own">${S.army[t]}</div>${S.army[t]?`<div class="bt"><button data-act="sell" data-t="${t}">−</button></div>`:''}</div></div>`;continue}
+      <div class="buy"><div class="own" data-act="typecnt" data-t="${t}" title="눌러서 숫자로 입력">${S.army[t]}</div>${S.army[t]?`<div class="bt">${sellBtns(t)}</div>`:''}</div></div>`;continue}
     h+=`<div class="card"><div>${iconSVG(t,BLUE,34)}</div><div class="info"><div class="nm">${d.name}<span class="cost">${d.cost}원</span></div>
       <div class="st">체력 ${d.hp} · 공격 ${d.atk} · ${rng} · 속도 ${d.speed} · 탐지 ${d.detect}</div><div class="ds">${d.desc}</div></div>
-      <div class="buy"><div class="own">${S.army[t]}</div><div class="bt"><button data-act="sell" data-t="${t}" ${S.army[t]?'':'disabled'}>−</button><button data-act="buy" data-t="${t}" data-n="1" ${S.money>=d.cost?'':'disabled'}>+1</button><button data-act="buy" data-t="${t}" data-n="5" ${S.money>=d.cost?'':'disabled'}>+5</button><button data-act="buy" data-t="${t}" data-n="25" ${S.money>=d.cost*25?'':'disabled'}>+25</button><button data-act="buy" data-t="${t}" data-n="max" ${S.money>=d.cost?'':'disabled'} title="가진 돈으로 살 수 있는 만큼 (판매하면 전액 환불)">최대</button></div></div></div>`}
+      <div class="buy"><div class="own" data-act="typecnt" data-t="${t}" title="눌러서 숫자로 입력">${S.army[t]}</div><div class="bt"><button data-act="buy" data-t="${t}" data-n="1" ${S.money>=d.cost?'':'disabled'}>+1</button><button data-act="buy" data-t="${t}" data-n="5" ${S.money>=d.cost?'':'disabled'}>+5</button><button data-act="buy" data-t="${t}" data-n="25" ${S.money>=d.cost*25?'':'disabled'}>+25</button><button data-act="buy" data-t="${t}" data-n="max" ${S.money>=d.cost?'':'disabled'} title="가진 돈으로 살 수 있는 만큼 (판매하면 전액 환불)">최대</button>${sellBtns(t)}</div></div></div>`}
   if(!campUnlocked())h+=`<div class="card locked"><div>${campIcon(34)}</div><div class="info"><div class="nm">🔒 진<span class="cost">${CAMP_PACK}칸 ${CAMP_PRICE}원</span></div>
     <div class="ds">스테이지 <b>${CAMP_UNLOCK}</b>에 도달하면 잠금 해제 — 가운데 땅에 진을 쳐서 배치 구역을 넓힐 수 있어요</div></div>
     <div class="buy"><div class="own">${S.campCells}칸</div>${S.campCells>=CAMP_PACK?'<div class="bt"><button data-act="campsell">−5</button></div>':''}</div></div>${joinChk()}`;
@@ -2437,6 +2440,23 @@ function panelShop(){
     <button class="primary big" data-act="step" data-v="2">분대 편성 →</button>
     <button class="big" data-act="quickgo" style="margin-top:6px" ${sumc(S.army)?'':'disabled'}>⚡ 편성·진·배치·작전까지 자동으로 하고 작전 화면으로</button>`;
   return h;
+}
+function sellBtns(t){const a=S.army[t];return [1,5,25].map(n=>`<button class="sell" data-act="sell" data-t="${t}" data-n="${n}" ${a?'':'disabled'}>−${n}</button>`).join('')+`<button class="sell" data-act="sell" data-t="${t}" data-n="all" ${a?'':'disabled'} title="모두 팔기 (전액 환불)">전부</button>`}
+// 병사 수를 눌러서 숫자로 바로 정함 (Enter·다른 곳 클릭 = 확정, Esc = 취소). 늘리면 돈만큼까지 사고, 줄이면 전액 환불
+function openCount(el,t){
+  if(!el||el.querySelector('input'))return;const mx=S.army[t]+(isUnlocked(t)?Math.floor(S.money/TYPES[t].cost):0);
+  el.innerHTML=`<input type="number" class="cntin" min="0" max="${mx}" value="${S.army[t]}" inputmode="numeric">`;
+  const inp=el.firstChild;inp.focus();inp.select();let done=false;
+  const fin=ok=>{if(done)return;done=true;if(ok)setArmy(t,inp.value);renderPanel()};
+  inp.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')fin(true);else if(e.key==='Escape')fin(false)};
+  inp.onblur=()=>fin(true);
+}
+function setArmy(t,v){
+  v=Math.round(+v);if(!isFinite(v))return;const c=TYPES[t].cost,mx=S.army[t]+(isUnlocked(t)?Math.floor(S.money/c):0);
+  if(v>mx)toast(`돈이 모자라 ${mx}명까지만 살 수 있어요`);v=clamp(v,0,mx);const k=v-S.army[t];if(!k)return;
+  S.army[t]=v;S.money-=k*c;touched=true;
+  if(k>0){if(S.autoJoin)enlist(t,k);sfx('buy')}else{normalizeSquads();sfx('sell')}
+  save();
 }
 function joinChk(){return `<label class="chk"><input type="checkbox" data-act="autojoin" ${S.autoJoin?'checked':''}> 새로 산 병사를 알맞은 분대에 자동 편입</label>`}
 function panelSquads(){
@@ -2478,7 +2498,7 @@ function panelSquads(){
 function keysHelp(){return `<details class="keys"><summary>⌨ 직접 배치 단축키</summary><div class="muted">
   <b>Ctrl+클릭</b> 분대 여러 개 고르기 · <b>Ctrl+빈 곳 끌기</b> 네모 안 분대 고르기 · <b>Ctrl+A</b> 모두 고르기 · <b>Esc</b> 고르기 풀기<br>
   고른 분대 <b>끌기</b> 함께 이동 · <b>Shift+끌기</b> 모든 분대 이동 · <b>방향키</b> 1칸 이동 (Shift 5칸)<br>
-  <b>R</b> 대형 가로↔세로 · <b>Delete</b> 배치 해제 · <b>숫자키 1~9, 0</b> 분대 1~10 고르기<br>
+  <b>R</b> 대형 가로↔세로 · <b>Delete</b> 배치 해제 · <b>Shift+숫자 1~9, 0</b> 분대 1~10 고르기 · <b>숫자키 1~4</b> 단계 이동<br>
   <b>Ctrl+Z</b> 되돌리기 · <b>Ctrl+Y</b> 다시 하기 · ③ 작전에서 여러 분대를 고르고 깃발을 꽂으면 대형을 유지한 채 함께 이동<br>
   ③ 작전: <b>Q</b> 가까운 적 · <b>A~L</b> 우선 대상 켜기/끄기 · <b>Z X C V</b> 돌격·공격·방어·반격 · <b>Delete</b> 깃발 모두 제거</div></details>`}
 function navSquads(){return `<div class="row"><button data-act="step" data-v="1">← 모집</button><span style="flex:1"></span><button class="primary" data-act="step" data-v="3">작전 짜기 →</button></div>`}
@@ -2593,7 +2613,8 @@ function act(a,ds,ev){
     case 'dup':dupSquad(selSquad);break;
     case 'fillall':{if(!q)break;const pool=poolCounts(),was=sumc(q.comp);let k=0;ORDER.forEach(t=>{if(pool[t]>0){q.comp[t]+=pool[t];k+=pool[t]}});if(!k){toast('남은(미편성) 병사가 없어요');break}if(!was)q.cols=autoCols(sumc(q.comp));afterFormChange(q);break}
     case 'empty':if(q){q.comp=zero();afterFormChange(q)}break;
-    case 'buy':{const t=ds.t,n=ds.n==='max'?1e9:+ds.n;let k=0;if(!isUnlocked(t)){toast(`${TYPES[t].name}은(는) 스테이지 ${unlockAt(t)}에서 해제돼요`);break}while(k<n&&S.money>=TYPES[t].cost){S.money-=TYPES[t].cost;S.army[t]++;k++}
+    case 'buy':{const t=ds.t,n=ds.n==='max'?1e9:+ds.n,c=TYPES[t].cost;if(!isUnlocked(t)){toast(`${TYPES[t].name}은(는) 스테이지 ${unlockAt(t)}에서 해제돼요`);break}
+      const k=Math.max(0,Math.min(n,Math.floor(S.money/c)));S.money-=k*c;S.army[t]+=k;if(k)sfx('buy');
       if(k&&S.autoJoin){const ids=enlist(t,k);if(ids.length)toast(`${TYPES[t].name} ${k}명 → 분대 ${ids.join(', ')}에 편입`)}break}
     case 'quick':quickReady();break;
     case 'quickgo':if(quickReady()){autoPlan();goTo(3)}return;
@@ -2604,7 +2625,8 @@ function act(a,ds,ev){
     case 'pload':presetLoad(+ds.i);return;
     case 'pdel':{const i=+ds.i;ask(`슬롯 ${i+1}을(를) 비울까요?`,'비우기').then(ok=>{if(ok){S.presets[i]=null;save();renderPanel()}});return}
     case 'autoplan':{const n=autoPlan();toast(n?`분대 ${n}개에 역할에 맞는 작전을 짰습니다`:'배치된 분대가 없습니다');break}
-    case 'sell':if(S.army[ds.t]>0){S.army[ds.t]--;S.money+=TYPES[ds.t].cost;normalizeSquads()}break;
+    case 'sell':{const t=ds.t,k=Math.min(S.army[t],ds.n==='all'?Infinity:(+ds.n||1));if(k>0){S.army[t]-=k;S.money+=k*TYPES[t].cost;normalizeSquads();sfx('sell')}break}
+    case 'typecnt':openCount(ev&&ev.target.closest('.own'),ds.t);return;
     case 'campbuy':{let k=0;if(!campUnlocked()){toast(`진은 스테이지 ${CAMP_UNLOCK}에서 해제돼요`);break}while(k<+ds.n&&S.money>=CAMP_PRICE){S.money-=CAMP_PRICE;S.campCells+=CAMP_PACK;k++}break}
     case 'campsell':if(S.campCells>=CAMP_PACK){S.campCells-=CAMP_PACK;S.money+=CAMP_PRICE;normalizeCamps();afterCampChange()}break;
     case 'mode':editMode=ds.v;break;
@@ -2649,7 +2671,7 @@ $('#panel').addEventListener('change',e=>{const el=e.target,q=S.squads[selSquad]
   if(el.dataset.act==='setc'){touched=true;const t=el.dataset.t,mx=q.comp[t]+poolCounts()[t],v=clamp(Math.round(+el.value||0),0,mx),was=sumc(q.comp);
     q.comp[t]=v;if(!was&&v)q.cols=autoCols(sumc(q.comp));afterFormChange(q);save();renderPanel();return}
   if(el.dataset.act==='cols'||el.dataset.act==='ccols')renderPanel()});
-$('#steps').addEventListener('click',e=>{const b=e.target.closest('[data-step]');if(b&&!(S.step===4&&B))goTo(+b.dataset.step)});
+$('#steps').addEventListener('click',e=>{const b=e.target.closest('[data-step]');if(b&&!(S.step===4&&B)){sfx('tab');goTo(+b.dataset.step)}});
 $('#resetBtn').onclick=async()=>{if(await ask('처음부터 새 게임을 시작할까요?<br>지금까지의 진행 상황이 사라집니다.','새 게임 시작')){touched=true;PV=null;newGame();B=null;drag=null;$('#modal').classList.add('hidden');ensureStage();renderPanel()}};
 $('#exportBtn').onclick=exportSave;
 $('#importBtn').onclick=openImport;
@@ -2661,11 +2683,9 @@ let AC=null,soundOn=true;
 try{soundOn=localStorage.getItem(KEY+'.snd')!=='0'}catch(e){}
 function updateSndBtn(){const b=$('#sndBtn');if(b){b.textContent=soundOn?'🔊':'🔇';b.title=soundOn?'효과음 켜짐 (누르면 끔)':'효과음 꺼짐 (누르면 켬)'}}
 function trumpet(){
-  if(!soundOn)return;
+  if(!acGet())return;
   try{
-    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
-    AC=AC||new Ctx();if(AC.state==='suspended'){const p=AC.resume();if(p&&p.catch)p.catch(()=>{})}
-    const master=AC.createGain();master.gain.value=0.22;master.connect(AC.destination);
+    const master=AC.createGain();master.gain.value=0.22;master.connect(AC.master);
     // 돌격 나팔: 솔-도-미-솔~ 미-솔~~~
     const F0={G4:392,C5:523.25,E5:659.25,G5:783.99};
     const seq=[['G4',0.13],['C5',0.13],['E5',0.13],['G5',0.34],['E5',0.14],['G5',0.85]];
@@ -2687,15 +2707,69 @@ function trumpet(){
     });
   }catch(e){}
 }
+// ---- 효과음 모음 (모두 합성, 파일 없음). sfx('종류') ----
+let VOL=0.8;try{const v=localStorage.getItem(KEY+'.vol');if(v!==null&&v!=='')VOL=clamp(+v,0,1)}catch(e){}
+function acGet(){if(!soundOn||!(VOL>0))return null;
+  try{const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return null;AC=AC||new Ctx();
+    if(AC.state==='suspended'){const p=AC.resume();if(p&&p.catch)p.catch(()=>{})}
+    if(!AC.master){AC.master=AC.createGain();AC.master.connect(AC.destination)}AC.master.gain.value=VOL;return AC}catch(e){return null}}
+let NOISE=null;
+function noiseBuf(a){if(!NOISE){const n=a.sampleRate*0.6|0;NOISE=a.createBuffer(1,n,a.sampleRate);const d=NOISE.getChannelData(0);let s=7;for(let i=0;i<n;i++){s=(s*1103515245+12345)>>>0;d[i]=(s>>>8)/8388608-1}}return NOISE}
+function tone(a,o){const t=a.currentTime+(o.t0||0),osc=a.createOscillator(),g=a.createGain();osc.type=o.type||'sine';
+  osc.frequency.setValueAtTime(o.f,t);if(o.f2)osc.frequency.exponentialRampToValueAtTime(o.f2,t+o.d);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(o.v||0.2,t+(o.a||0.006));g.gain.exponentialRampToValueAtTime(0.0001,t+o.d);
+  osc.connect(g);g.connect(a.master);osc.start(t);osc.stop(t+o.d+0.03)}
+function noise(a,o){const t=a.currentTime+(o.t0||0),src=a.createBufferSource(),fl=a.createBiquadFilter(),g=a.createGain();src.buffer=noiseBuf(a);
+  fl.type=o.type||'lowpass';fl.frequency.setValueAtTime(o.f||1200,t);if(o.f2)fl.frequency.exponentialRampToValueAtTime(o.f2,t+o.d);fl.Q.value=o.q||0.8;
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(o.v||0.2,t+(o.a||0.004));g.gain.exponentialRampToValueAtTime(0.0001,t+o.d);
+  src.connect(fl);fl.connect(g);g.connect(a.master);src.start(t,(o.off||0)%0.3);src.stop(t+o.d+0.03)}
+const SFX={
+  click:a=>tone(a,{f:1100,f2:700,d:0.05,type:'triangle',v:0.1}),
+  tab:a=>{tone(a,{f:620,d:0.06,v:0.12});tone(a,{f:930,d:0.1,v:0.1,t0:0.05})},
+  buy:a=>{tone(a,{f:988,d:0.06,type:'square',v:0.05});tone(a,{f:1319,d:0.14,type:'square',v:0.05,t0:0.05})},
+  sell:a=>tone(a,{f:700,f2:420,d:0.13,type:'triangle',v:0.12}),
+  flag:a=>{noise(a,{d:0.07,v:0.14,f:2500,type:'bandpass'});tone(a,{f:520,f2:820,d:0.1,type:'triangle',v:0.1})},
+  unflag:a=>tone(a,{f:520,f2:300,d:0.1,type:'triangle',v:0.1}),
+  place:a=>{noise(a,{d:0.09,v:0.18,f:500,f2:150});tone(a,{f:180,f2:120,d:0.08,v:0.12})},
+  hit:a=>noise(a,{d:0.06,v:0.13,f:1800,f2:700,type:'bandpass',q:1.6,off:0.11}),
+  death:a=>{noise(a,{d:0.16,v:0.11,f:900,f2:220,off:0.2});tone(a,{f:260,f2:90,d:0.15,type:'triangle',v:0.06})},
+  arrow:a=>noise(a,{d:0.13,v:0.06,f:5000,f2:1800,type:'highpass',off:0.05}),
+  boom:a=>{noise(a,{d:0.45,v:0.28,f:700,f2:60});tone(a,{f:95,f2:40,d:0.38,v:0.25})},
+  castle:a=>{noise(a,{d:1.1,v:0.42,f:900,f2:70});tone(a,{f:70,f2:28,d:0.9,v:0.35});noise(a,{d:0.5,v:0.14,f:3000,type:'highpass',t0:0.18,off:0.2})},
+  horn:a=>{tone(a,{f:233,d:0.5,type:'sawtooth',v:0.07});tone(a,{f:349,d:0.55,type:'sawtooth',v:0.06,t0:0.12})},
+  shield:a=>{tone(a,{f:330,d:0.45,v:0.14});tone(a,{f:495,d:0.45,v:0.1});noise(a,{d:0.3,v:0.08,f:5200,type:'highpass'})},
+  rain:a=>{for(let i=0;i<7;i++)noise(a,{d:0.16,v:0.06,f:3800,f2:1300,type:'bandpass',t0:i*0.045,off:i*0.04})},
+  skill:a=>{tone(a,{f:440,f2:990,d:0.22,type:'sawtooth',v:0.05});noise(a,{d:0.22,v:0.07,f:1800,f2:6500,type:'bandpass'})},
+  alert:a=>{for(let i=0;i<3;i++){tone(a,{f:880,d:0.11,type:'square',v:0.08,t0:i*0.22});tone(a,{f:622,d:0.1,type:'square',v:0.07,t0:i*0.22+0.11})}},
+  merge:a=>{[523,659,784,1047].forEach((f,i)=>tone(a,{f,d:0.16,type:'triangle',v:0.1,t0:i*0.05}));noise(a,{d:0.3,v:0.07,f:6000,type:'highpass',t0:0.16})},
+  unlock:a=>[784,988,1175,1568].forEach((f,i)=>tone(a,{f,d:0.26,type:'triangle',v:0.1,t0:i*0.08})),
+  err:a=>tone(a,{f:210,f2:150,d:0.16,type:'square',v:0.07}),
+  tick:a=>tone(a,{f:1600,d:0.025,type:'square',v:0.04}),
+  found:a=>[659,880,1319].forEach((f,i)=>tone(a,{f,d:0.22,type:'triangle',v:0.12,t0:i*0.09})),
+  whoosh:a=>noise(a,{d:0.4,v:0.12,f:250,f2:3200,type:'bandpass',q:2}),
+  logo:a=>{noise(a,{d:0.9,v:0.1,f:200,f2:4000,type:'bandpass',q:3});[262,392,523,784].forEach((f,i)=>tone(a,{f,d:1.4-i*0.15,type:'triangle',v:0.07,t0:0.35+i*0.06}))},
+  pop:a=>tone(a,{f:400,f2:900,d:0.07,v:0.12}),
+};
+const SFX_GAP={hit:0.05,death:0.07,arrow:0.08,boom:0.15,click:0.03,buy:0.035,sell:0.035,tick:0.02,place:0.05};   // 같은 소리 최소 간격 (초)
+const SFXT={};
+function sfx(k){const a=acGet();if(!a||!SFX[k])return;const now=a.currentTime;if(SFXT[k]>now-(SFX_GAP[k]||0.06))return;SFXT[k]=now;try{SFX[k](a)}catch(e){}}
+// 전투 소리: 지난번 뒤로 새로 생긴 효과(맞음·쓰러짐)·화살·성 피해를 보고 (계산 워커를 써도 같은 방법)
+const BSND={t:0,np:0,ch:null};
+function battleSfx(){
+  if(!B||!soundOn||B.skip||B.paused)return;const dts=B.time-BSND.t;BSND.t=B.time;if(dts<=0||dts>1)return;
+  let h=0,d=0;for(const f of B.fx){if(f.t<=dts){if(f.k==='death')d++;else if(f.k==='hit')h++}}
+  if(d)sfx('death');else if(h)sfx('hit');
+  if(B.proj.length>BSND.np+1)sfx('arrow');BSND.np=B.proj.length;
+  const ch=BSND.ch&&BSND.ch.length===F.castles.length?BSND.ch:(BSND.ch=F.castles.map(k=>k.hp));
+  F.castles.forEach((k,i)=>{if(k.hp<ch[i]-0.5)sfx(k.alive?'boom':'castle');ch[i]=k.hp});
+}
 // 짧은 멜로디: 승리 / 패배 / 랭크 업 / 업적
 function jingle(kind){
-  if(!soundOn)return;
+  if(!acGet())return;
   try{
-    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
-    AC=AC||new Ctx();if(AC.state==='suspended'){const p=AC.resume();if(p&&p.catch)p.catch(()=>{})}
     const SEQ={win:[[523,.12],[659,.12],[784,.12],[1047,.42]],lose:[[392,.22],[349,.22],[311,.22],[262,.6]],
       rank:[[523,.1],[659,.1],[784,.1],[1047,.18],[784,.1],[1047,.18],[1319,.6]],ach:[[880,.08],[1175,.08],[1760,.25]]}[kind];if(!SEQ)return;
-    const m=AC.createGain();m.gain.value=kind==='lose'?0.16:0.13;m.connect(AC.destination);
+    const m=AC.createGain();m.gain.value=kind==='lose'?0.16:0.13;m.connect(AC.master);
     let t=AC.currentTime+0.03;
     for(const [f,d] of SEQ){const o=AC.createOscillator(),o2=AC.createOscillator(),g=AC.createGain();
       o.type=kind==='lose'?'triangle':'square';o2.type='triangle';o.frequency.value=f;o2.frequency.value=f*2;
@@ -2752,9 +2826,9 @@ cv.addEventListener('mousedown',e=>{
     if(p.x<0||p.y<0||p.x>F.cols||p.y>F.rows)return;
     const ids=selIds().filter(j=>S.squads[j].placed&&sumc(S.squads[j].comp));
     const k=q.flags.findIndex(f=>Math.hypot(f.x-p.x,f.y-p.y)<thr);
-    if(k>=0){const f=q.flags[k];q.flags.splice(k,1);   // 깃발 지우기 (여러 분대면 대형 맞춰 꽂힌 짝 깃발도)
+    if(k>=0){const f=q.flags[k];q.flags.splice(k,1);sfx('unflag');   // 깃발 지우기 (여러 분대면 대형 맞춰 꽂힌 짝 깃발도)
       for(const j of ids){if(j===selSquad)continue;const g=groupFlagPos(j,f),qq=S.squads[j],kk=qq.flags.findIndex(h=>Math.hypot(h.x-g.x,h.y-g.y)<thr+0.6);if(kk>=0)qq.flags.splice(kk,1)}}
-    else{let full=0;for(const j of ids){const qq=S.squads[j];if(qq.flags.length<12)qq.flags.push(groupFlagPos(j,p));else full++}if(full)toast('깃발은 분대당 12개까지')}
+    else{let full=0;for(const j of ids){const qq=S.squads[j];if(qq.flags.length<12)qq.flags.push(groupFlagPos(j,p));else full++}if(full){toast('깃발은 분대당 12개까지');sfx('err')}else sfx('flag')}
     save();renderPanel();
   }
 });
@@ -2807,6 +2881,14 @@ window.addEventListener('keydown',e=>{
   const v=(e.code==='Digit2'||e.code==='Numpad2')?2:(e.code==='Digit3'||e.code==='Numpad3')?3:0;
   if(v){e.preventDefault();B.speed=v;B.skip=false;try{localStorage.setItem(KEY+'.spd',String(v))}catch(_){}renderPanel()}
 });
+// 숫자키 1~4: 위의 단계(모집·편성·배치·작전·전투)로 바로 이동 (전투 중에는 2·3이 속도)
+window.addEventListener('keydown',e=>{
+  if(!S||!F||titleShown()||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||(S.step===4&&B))return;
+  if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
+  if(!$('#dlg').classList.contains('hidden')||!$('#modal').classList.contains('hidden'))return;
+  const m=/^(Digit|Numpad)([1-4])$/.exec(e.code);if(!m)return;const n=+m[2];e.preventDefault();
+  if(n!==S.step){sfx('tab');goTo(n)}
+});
 // 편성·배치·작전 단축키
 window.addEventListener('keydown',e=>{
   if(!F||B||!S||titleShown()||!(S.step===2||S.step===3))return;
@@ -2819,7 +2901,8 @@ window.addEventListener('keydown',e=>{
     if(ids.length>1){selSet=new Set(ids);if(!selSet.has(selSquad))selSquad=ids[0]}renderPanel();return}
   if(ctrl||e.altKey)return;
   if(k==='Escape'){if(selSet.size){selSet.clear();renderPanel()}return}
-  if(/^[0-9]$/.test(k)){const i=k==='0'?9:+k-1,q=S.squads[i];if(q&&(S.step===2||q.placed&&sumc(q.comp))){selSquad=i;selSet.clear();renderPanel()}return}
+  const dg=/^(Digit|Numpad)([0-9])$/.exec(e.code);
+  if(dg&&e.shiftKey){e.preventDefault();const i=dg[2]==='0'?9:+dg[2]-1,q=S.squads[i];if(q&&(S.step===2||q.placed&&sumc(q.comp))){selSquad=i;selSet.clear();renderPanel()}return}   // Shift+숫자: 분대 고르기
   if(S.step===3){const q=S.squads[selSquad];if(!q||!q.placed)return;let done=true;
     const pi=PRIO_HK.indexOf(e.code.startsWith('Key')?e.code.slice(3):'');
     if(e.code==='KeyQ')setPrio('');else if(pi>=0)setPrio(PRIO_KEYS()[pi]);
@@ -2968,6 +3051,7 @@ function frame(now){
       const R=B.rateM||(B.rateM={t:now,s:B.time});if(now-R.t>=500){B.rate=(B.time-R.s)/TIME_SCALE/((now-R.t)/1000);R.t=now;R.s=B.time}}}
   else if(B&&B.rateM)B.rateM=null;
   requestAnimationFrame(frame);   // 먼저 다음 프레임을 예약해 두어, 그리기 오류가 나도 화면이 멈추지 않게
+  if(S.step===4&&B)battleSfx();
   draw();
 }
 // 전투 중 양쪽 병력 기록 (결과 화면 그래프용): 전투 시계 2초마다 한 번
